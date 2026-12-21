@@ -107,7 +107,9 @@ fn repair_leaves_valid_json_alone() {
     let mut rng = Rng(0x5EED_0002);
     for _ in 0..2000 {
         let v = random_value(&mut rng, 4);
-        for text in [to_string(&v), to_string_pretty(&v)] {
+        // JSON allows a byte order mark at the start, so it must stay too.
+        let marked = format!("\u{feff}{}", to_string(&v));
+        for text in [to_string(&v), to_string_pretty(&v), marked] {
             let r = repair(text.as_str()).unwrap_or_else(|e| panic!("{text}: {e}"));
             assert_eq!(r.text, text);
             assert!(r.fixes.is_empty(), "{text}: {:?}", r.fixes);

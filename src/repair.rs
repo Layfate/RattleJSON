@@ -36,7 +36,7 @@
 //! | `\'`, `\xHH` and unknown escapes such as `\d` | `'`, `\u00HH`, `\\d` |
 //! | truncated input: open strings, arrays and objects, `tru` | closed, `true` |
 //! | `]` closing an object, `}` closing an array | the right bracket |
-//! | a byte order mark, Markdown code fences, other Unicode spaces | removed |
+//! | a byte order mark (except at the very start, where JSON allows one), Markdown code fences, other Unicode spaces | removed |
 
 use crate::error::{Error, ErrorCode, Position, locate};
 use crate::options::{DuplicateKeys, Limits, LoneSurrogates, Options};
@@ -380,8 +380,10 @@ impl Repairer<'_> {
     // ----- structure -----
 
     fn document(&mut self) -> Result<(), Error> {
+        // JSON allows a byte order mark at the very start, so it stays: valid
+        // JSON must come back unchanged. Anywhere else, trivia removes it.
         if self.rest().starts_with('\u{feff}') {
-            self.drop_input(FixKind::ByteOrderMark, 3);
+            self.copy();
         }
         self.trivia();
         let mut fenced = false;
@@ -451,7 +453,9 @@ impl Repairer<'_> {
                     None => self.rest().len(),
                 };
                 self.drop_input(FixKind::Comment, length);
-            } else if c.is_whitespace() || c == '\u{feff}' {
+            } else if c == '\u{feff}' {
+                self.drop_input(FixKind::ByteOrderMark, c.len_utf8());
+            } else if c.is_whitespace() {
                 let at = self.pos;
                 let removed = String::from(c);
                 self.fix(FixKind::Whitespace, at, removed.as_str(), " ");
@@ -1054,7 +1058,14 @@ mod tests {
     fn wrappers() {
         assert_eq!(fixed("```json\n{\"a\": 1}\n```\n"), "{\"a\": 1}\n");
         assert_eq!(fixed("```json\n{\"a\": [1, 2\n```"), "{\"a\": [1, 2]}\n");
-        assert_eq!(fixed("\u{feff}[1]"), "[1]");
+        // A leading byte order mark is valid JSON and stays; others go.
+        // (Found by the repair fuzz target.)
+        assert_eq!(fixed("\u{feff}{}"), "\u{feff}{}");
+        assert!(kinds("\u{feff}{}").is_empty());
+        assert_eq!(fixed("\u{feff}[1,]"), "\u{feff}[1]");
+        assert_eq!(fixed("\u{feff}```json\n[1]\n```"), "\u{feff}[1]\n");
+        assert_eq!(fixed("[\u{feff}1]"), "[1]");
+        assert_eq!(kinds("[\u{feff}1]"), [FixKind::ByteOrderMark]);
         assert_eq!(fixed("[1,\u{a0}2]"), "[1, 2]");
     }
 

@@ -219,3 +219,21 @@ fn surrogate_cases_pass_when_replaced() {
         assert!(to_string(&value).contains('\u{FFFD}'), "{name}");
     }
 }
+
+#[test]
+fn repair_leaves_every_accepted_case_alone() {
+    let mut checked = 0;
+    for entry in fs::read_dir(data("JSONTestSuite/test_parsing")).expect("suite present") {
+        let path = entry.expect("readable").path();
+        let bytes = fs::read(&path).expect("readable");
+        if parse_with(&bytes, &Options::default()).is_err() {
+            continue;
+        }
+        let repaired = rattlejson::repair::repair_bytes(&bytes, &rattlejson::Limits::default())
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert_eq!(repaired.text.as_bytes(), &bytes[..], "{}", path.display());
+        assert!(repaired.fixes.is_empty(), "{}: {:?}", path.display(), repaired.fixes);
+        checked += 1;
+    }
+    assert_eq!(checked, 95 + 12);
+}
