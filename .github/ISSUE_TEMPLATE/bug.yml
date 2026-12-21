@@ -1,0 +1,28 @@
+name: Bug report
+description: Something parses, repairs or prints wrongly, or crashes
+labels: [bug]
+body:
+  - type: textarea
+    id: input
+    attributes:
+      label: Input
+      description: The smallest JSON (or almost-JSON) that shows the problem.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`rattlejson --version`, or the git commit"
+  - type: dropdown
+    id: build
+    attributes:
+      label: Built with
+      options: [Cargo (stock Rust), Bazel (Rattle)]

@@ -1,0 +1,27 @@
+name: Bench
+
+# Throughput against serde_json, written to the run's summary. By hand only:
+# shared runners are too noisy to gate anything on.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run
+        run: |
+          {
+            echo "## Throughput (MiB/s, median of 9)"
+            echo
+            echo '```'
+            cargo run --release -q -p rattlejson-bench
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

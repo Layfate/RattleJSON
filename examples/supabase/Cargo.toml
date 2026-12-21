@@ -1,0 +1,19 @@
+# RattleJSON with supabase-rattle (https://github.com/Layfate/supabase-rattle).
+# Not a member of the main workspace, so the library's own build never fetches
+# anything. Run it with:
+#   cargo run --manifest-path examples/supabase/Cargo.toml -- todos
+[package]
+name = "rattlejson-supabase-example"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "supabase-drift"
+path = "src/main.rs"
+
+[dependencies]
+rattlejson = { path = "../.." }
+supabase-rattle = { git = "https://github.com/Layfate/supabase-rattle", tag = "v0.4.0" }
+
+[workspace]

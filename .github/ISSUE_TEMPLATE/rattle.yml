@@ -1,0 +1,17 @@
+name: Rattle build problem
+description: The crate doesn't compile or prove with the Rattle toolchain
+labels: [rattle]
+body:
+  - type: input
+    id: rattle
+    attributes:
+      label: Rattle commit
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of bazel build //:rattlejson
+      render: text
+    validations:
+      required: true

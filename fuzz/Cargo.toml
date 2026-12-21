@@ -1,0 +1,55 @@
+# Coverage-guided fuzzing with cargo-fuzz (libFuzzer). Needs nightly Rust and
+# Linux or macOS:
+#   cargo install cargo-fuzz
+#   cargo +nightly fuzz run parse -- -max_total_time=60
+# CI runs every target for a while on each push (.github/workflows/fuzz.yml).
+[package]
+name = "rattlejson-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rattlejson = { path = ".." }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "parse"
+path = "fuzz_targets/parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "repair"
+path = "fuzz_targets/repair.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "patch"
+path = "fuzz_targets/patch.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "canonical"
+path = "fuzz_targets/canonical.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "number"
+path = "fuzz_targets/number.rs"
+test = false
+doc = false
+bench = false

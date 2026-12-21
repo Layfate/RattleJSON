@@ -1,0 +1,12 @@
+/target
+/bazel-*
+user.bazelrc
+/fuzz/target
+/fuzz/corpus
+/fuzz/artifacts
+/fuzz/Cargo.lock
+/examples/supabase/target
+/examples/supabase/Cargo.lock
+/examples/supabase/supabase
+*.snapshot.json
+*.rattlejson-tmp
