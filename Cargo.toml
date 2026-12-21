@@ -1,0 +1,42 @@
+# This Cargo manifest builds and tests the crate with stock Rust, on machines
+# without Rattle (Windows, macOS, hosted CI). The real build is Bazel, which
+# compiles the same sources with Rattle and proves them free of undefined
+# behaviour: see BUILD.bazel and docs/RATTLE.md.
+[package]
+name = "rattlejson"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A JSON library for Rattle: RFC 8259 parsing with exact diagnostics, lossless numbers, streaming, JSON Pointer, JSON Patch, canonical JSON and opt-in repair. No dependencies."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Layfate/RattleJSON"
+readme = "README.md"
+keywords = ["json", "rattle", "parser", "json-patch", "canonical-json"]
+categories = ["parser-implementations", "encoding"]
+exclude = ["/tests/data", "/fuzz", "/bench", "/examples", "/verification"]
+
+[workspace]
+members = ["cli", "bench"]
+# cargo-fuzz targets build on nightly in their own workspace, and the Supabase
+# example fetches supabase-rattle from GitHub, so neither is a member.
+exclude = ["fuzz", "examples/supabase"]
+
+[lib]
+name = "rattlejson"
+path = "src/lib.rs"
+
+[features]
+# Only for the Bazel build: set by BUILD.bazel's crate_features. Leave it off
+# with cargo.
+rattle = []
+
+# The library has no dependencies, and must keep none: Rattle has no package
+# registry, so everything it needs lives in src/.
+[dependencies]
+
+[profile.release]
+lto = true
+codegen-units = 1
+
+[profile.bench]
+debug = true

@@ -1,0 +1,111 @@
+name: Release
+
+# On a version tag: check everything again, build the `rattlejson` command for
+# x86-64 Linux (static, with musl) and the other common platforms, and publish
+# a GitHub release with checksums and the changelog's section.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Versions match the tag
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          test "v$version" = "${GITHUB_REF_NAME}" || { echo "Cargo.toml has $version"; exit 1; }
+          grep -q "CARGO_PKG_VERSION\": \"$version\"" BUILD.bazel || { echo "BUILD.bazel crate_env is stale"; exit 1; }
+          grep -q "version = \"$version\"" MODULE.bazel || { echo "MODULE.bazel version is stale"; exit 1; }
+          grep -q "^version = \"$version\"" cli/Cargo.toml || { echo "cli/Cargo.toml version is stale"; exit 1; }
+          grep -q "## \[$version\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  binaries:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            file: rattlejson
+            required: true
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            file: rattlejson
+            required: true
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            file: rattlejson
+            required: false
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            file: rattlejson.exe
+            required: false
+    runs-on: ${{ matrix.os }}
+    # Linux x86-64 is the platform Rattle targets; the others are a courtesy
+    # and mustn't hold up a release.
+    continue-on-error: ${{ !matrix.required }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: musl tools
+        if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build
+        run: cargo build --release -p rattlejson-cli --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: |
+          mkdir dist
+          cp "target/${{ matrix.target }}/release/${{ matrix.file }}" README.md LICENSE-MIT LICENSE-APACHE dist/
+          cd dist
+          tar czf "../rattlejson-${{ github.ref_name }}-${{ matrix.target }}.tar.gz" *
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rattlejson-${{ matrix.target }}
+          path: rattlejson-*.tar.gz
+
+  release:
+    needs: [check, binaries]
+    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Source archive
+        run: git archive --format=tar.gz --prefix="rattlejson-${GITHUB_REF_NAME}/" -o "dist/rattlejson-${GITHUB_REF_NAME}-source.tar.gz" HEAD
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS
+      - name: Notes from the changelog
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            /^## / { if (found) exit; if (index($0, "[" v "]")) { found=1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md || echo "See CHANGELOG.md." > notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Tags with a suffix, as v1.0.0-rc.1, are pre-releases.
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md \
+            $( [[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease )

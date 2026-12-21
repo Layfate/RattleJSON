@@ -1,0 +1,75 @@
+name: Supabase
+
+# Runs examples/supabase against a real local Supabase stack: a table whose
+# bigint id is past 2^53, a snapshot, a change, and the patch that reports it.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["examples/supabase/**", "src/**", ".github/workflows/supabase.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/supabase
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start Supabase
+        working-directory: examples/supabase
+        run: |
+          supabase init --force
+          supabase start -x studio,logflare,vector,postgres-meta,supavisor,edge-runtime
+          supabase status -o json > "$RUNNER_TEMP/status.json"
+          get() { jq -r --arg k "$1" '.[$k] // empty' "$RUNNER_TEMP/status.json"; }
+          {
+            echo "SUPABASE_URL=$(get API_URL)"
+            # The new secret key, or the legacy service_role key on older CLIs.
+            key=$(get SECRET_KEY); [ -n "$key" ] || key=$(get SERVICE_ROLE_KEY)
+            echo "SUPABASE_KEY=$key"
+            echo "DB_URL=$(get DB_URL)"
+          } >> "$GITHUB_ENV"
+      - name: A table with an id that a double can't hold
+        run: |
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          create table public.todos (id bigint primary key, title text not null, done boolean not null default false);
+          grant all on public.todos to service_role;
+          insert into public.todos values (9007199254740993, 'past 2^53', false), (1, 'small', true);
+          notify pgrst, 'reload schema';
+          SQL
+          sleep 2
+      - name: First run writes a snapshot
+        working-directory: examples/supabase
+        run: |
+          cargo run -q -- todos
+          grep -q '"9007199254740993":{"done":false,"id":9007199254740993,' todos.snapshot.json
+      - name: Second run sees no change
+        working-directory: examples/supabase
+        run: cargo run -q -- todos
+      - name: A change shows up as an exact patch
+        working-directory: examples/supabase
+        run: |
+          psql "$DB_URL" -c "update public.todos set done = true where id = 9007199254740993"
+          set +e
+          cargo run -q -- todos > out.txt
+          status=$?
+          set -e
+          cat out.txt
+          test "$status" = 1
+          grep -q '"path": "/9007199254740993/done"' out.txt
+      - name: Supabase logs on failure
+        if: failure()
+        run: |
+          for c in $(docker ps --format '{{.Names}}' | grep supabase); do
+            echo "::group::$c"; docker logs --tail 80 "$c" 2>&1; echo "::endgroup::"
+          done

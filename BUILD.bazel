@@ -1,0 +1,23 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+# The crate is named `rattlejson`, so code uses it as `use rattlejson::parse;`.
+# Building it compiles src/ with Rattle and proves the crate free of
+# undefined behaviour (see VERIFICATION.md).
+rattle_library(
+    name = "rattlejson",
+    deps = ["@rattle//library/std"],
+    crate_features = ["rattle"],
+    # env!("CARGO_PKG_VERSION") in src/lib.rs: Rattle's env! reads only
+    # crate_env. Keep it equal to Cargo.toml's version; the release workflow
+    # checks it.
+    crate_env = {"CARGO_PKG_VERSION": "0.1.0"},
+    visibility = ["//visibility:public"],
+)
+
+# Runs every #[test] in src/. The suites in tests/ read files through Cargo's
+# CARGO_MANIFEST_DIR, so they run under cargo only.
+rattle_test(
+    name = "rattlejson_test",
+    size = "small",
+    crate = ":rattlejson",
+)

@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+# The conformance suites test exact bytes: byte order marks, carriage
+# returns, invalid UTF-8. Never convert them.
+tests/data/** -text
