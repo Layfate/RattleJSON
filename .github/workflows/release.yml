@@ -1,8 +1,8 @@
 name: Release
 
-# On a version tag: checks and proves everything again, builds what the README
-# lists under Releases, and publishes it as a GitHub release with checksums and
-# the changelog's section. Started by hand, it does all of that but
+# On a version tag: checks and proves everything again, builds what
+# CONTRIBUTING.md lists under Releasing, and publishes it as a GitHub release
+# with checksums and the changelog's section. Started by hand, it does all of that but
 # publish, and leaves the files as the run's `release` artifact.
 
 on:

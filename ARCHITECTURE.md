@@ -1,5 +1,19 @@
 # Architecture
 
+## Project layout
+
+| Path | What |
+|---|---|
+| `src/` | The library: `reader.rs` (the streaming parser everything is built on), `tree.rs`, `write.rs`, `number.rs`, `unicode.rs`, `pointer.rs`, `patch.rs`, `canonical.rs`, `repair.rs`, `error.rs` |
+| `kernel/` | The functions with proved contracts, their specifications and proofs |
+| `cli/` | The `rattlejson` command |
+| `capi/`, `bindings/` | The C interface, and the Python and Node.js packages |
+| `tests/` | Conformance suites (`tests/data`, vendored with their licenses) and property tests |
+| `fuzz/` | cargo-fuzz targets |
+| `differential/` | Comparison with serde_json, simd-json and sonic-rs |
+| `bench/` | The benchmark of throughput and memory |
+| `examples/supabase/` | The supabase-rattle drift detector |
+
 ## One parser
 
 Everything that reads JSON goes through one state machine,

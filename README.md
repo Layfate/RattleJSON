@@ -1,68 +1,74 @@
 <h1 align="center">RattleJSON</h1>
 
 <p align="center">
-  A JSON library and command-line tool written in
-  <a href="https://github.com/anthropics/rattle">Rattle</a>, with no dependencies.
+  A strict, lossless JSON library and command-line tool, written in
+  <a href="https://github.com/anthropics/rattle">Rattle</a>.
 </p>
 
 <p align="center">
   <a href="https://github.com/Layfate/RattleJSON/actions/workflows/ci.yml"><img src="https://github.com/Layfate/RattleJSON/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Layfate/RattleJSON/actions/workflows/rattle.yml"><img src="https://github.com/Layfate/RattleJSON/actions/workflows/rattle.yml/badge.svg" alt="Rattle proof"></a>
   <a href="https://github.com/Layfate/RattleJSON/actions/workflows/fuzz.yml"><img src="https://github.com/Layfate/RattleJSON/actions/workflows/fuzz.yml/badge.svg" alt="Fuzz"></a>
-  <a href="https://github.com/Layfate/RattleJSON/actions/workflows/rattle.yml"><img src="https://github.com/Layfate/RattleJSON/actions/workflows/rattle.yml/badge.svg" alt="Rattle"></a>
-  <a href="https://github.com/Layfate/RattleJSON/actions/workflows/supabase.yml"><img src="https://github.com/Layfate/RattleJSON/actions/workflows/supabase.yml/badge.svg" alt="Supabase"></a>
-  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="License: MIT OR Apache-2.0"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue" alt="License: MIT / Apache-2.0"></a>
 </p>
 
-Rattle is Anthropic's Rust-like language that proves programs correct down to
-machine code. RattleJSON is a JSON library for it that takes correctness as
-seriously as the language does:
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#library-guide">Library guide</a> ·
+  <a href="#command-line">Command line</a> ·
+  <a href="#verification">Verification</a> ·
+  <a href="#performance">Performance</a> ·
+  <a href="#documentation">Documentation</a>
+</p>
 
-- **Exactly RFC 8259.** It accepts every valid JSON text and refuses every
-  invalid one in [JSONTestSuite](https://github.com/nst/JSONTestSuite) (318
-  of 318), with its streaming parser giving the same answer, error position
-  included, when the input arrives one byte at a time.
-- **Errors you can act on.** Each has a stable code, a line and a column in
-  characters, a hint, and a code frame.
-- **Lossless numbers.** `12345678901234567890` and `0.1000000000000000055511151231257827`
-  come back with every digit. Equality is by value (`1 == 1.0 == 10e-1`),
-  computed exactly on the decimal digits.
-- **Streaming.** A pull parser over any `std::io::Read`, in constant memory,
-  that can also hand out whole values one at a time (for big arrays and JSON Lines).
-- **Resource limits, on by default,** for depth, string, number and input
-  size. No parser or writer recurses on the input's depth, so a million
-  nested brackets are an error, not a crashed stack.
-- **JSON Pointer** ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)),
-  **JSON Patch** ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)) with
-  all-or-nothing application and `diff`, and **canonical JSON**
-  ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)), each checked against
-  its official test suite.
-- **Repair, opt-in and on the record.** It fixes comments, trailing commas,
-  single quotes, bare keys, `True`/`None`/`NaN`, truncated input, Markdown
-  code fences and more, and returns a list of every change. Valid JSON comes
-  back byte for byte.
+RattleJSON parses, writes, queries, patches and repairs JSON. Rattle, Anthropic's Rust-like language for verified programs, proves its command-line tool free of undefined behaviour on every push. The same source also builds with stock Rust, and has bindings for C, Python and Node.js.
 
-## Status
+> [!WARNING]
+> RattleJSON is experimental, and Rattle is a research preview. Neither is ready for production use.
 
-**Experimental, for a research-preview language.** Don't rely on it in
-production yet. Specifically:
+## Features
 
-- **Built and proved by Rattle on every push.** The command that Rattle builds is proved free of undefined behaviour. The functions that check numbers, UTF-8 and `\u` escapes are proved to follow RFC 8259 and the Unicode Standard exactly. Each run of the [Rattle workflow](https://github.com/Layfate/RattleJSON/actions/workflows/rattle.yml) publishes the command with its proofs.
-- **The whole parser isn't proved correct.** That it accepts exactly JSON is tested. [VERIFICATION.md](VERIFICATION.md) lists what is proved, what is tested instead, and what is assumed.
-- **A build by cargo isn't proved.** It is the same source, compiled by rustc. Neither are the C, Python and Node.js packages, which contain that build.
-- Everything is tested on every push: unit and property tests, three official conformance suites, six libFuzzer targets, and 4 million texts compared with each of [serde_json, simd-json and sonic-rs](VERIFICATION.md#differential-testing).
+- **Strict RFC 8259 parsing.** It gives the required answer on all 283 mandatory cases of [JSONTestSuite](https://github.com/nst/JSONTestSuite).
+- **Precise errors.** Each has a stable code, a line and column, a code frame and, where one helps, a hint.
+- **Lossless numbers.** Every digit is kept, and numbers compare by exact value.
+- **Streaming.** A pull parser reads from any `std::io::Read` without holding the whole document.
+- **Safe limits by default** on nesting, strings and numbers, with a stricter preset for untrusted input.
+- **JSON standards.** JSON Pointer ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)), JSON Patch with `diff` ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)) and canonical JSON ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)).
+- **Repair on request.** It fixes comments, trailing commas, single quotes, truncated input and more, and reports every change.
+- **No dependencies,** and no `unsafe` code in the library.
 
-## Using the library
+## Installation
 
-Rattle has no package registry, so depend on it by path, by git, or as a Bazel
-module ([docs/RATTLE.md](docs/RATTLE.md)):
+**Library.** Add it to `Cargo.toml`:
 
 ```toml
 [dependencies]
 rattlejson = { git = "https://github.com/Layfate/RattleJSON" }
 ```
 
+**Command-line tool:**
+
+```sh
+cargo install --git https://github.com/Layfate/RattleJSON rattlejson-cli
+```
+
+Both need Rust 1.88 or later. To build with Rattle, or to use the library from a Rattle project, see [docs/RATTLE.md](docs/RATTLE.md).
+
+**Other languages:**
+
+| Language | Implementation | Guide |
+|---|---|---|
+| C | Shared or static library with one header | [`capi/`](capi/README.md) |
+| Python 3.9+ | The C library, through `ctypes` | [`bindings/python/`](bindings/python/README.md) |
+| Node.js 20+ | WebAssembly | [`bindings/node/`](bindings/node/README.md) |
+
+No version has been released yet, on GitHub or on a package registry, so everything is installed from source.
+
+## Quick start
+
 ```rust
-use rattlejson::{parse, to_string, to_string_pretty, Value};
+use rattlejson::{parse, to_string, Value};
 
 let value = parse(r#"{"id": 12345678901234567890, "tags": ["a", "b"]}"#)?;
 assert_eq!(value.pointer("/tags/1").and_then(Value::as_str), Some("b"));
@@ -70,6 +76,24 @@ assert_eq!(value.get("id").and_then(Value::as_u64), Some(12345678901234567890));
 // Every digit survives.
 assert_eq!(to_string(&value), r#"{"id":12345678901234567890,"tags":["a","b"]}"#);
 ```
+
+The Python and Node.js packages also parse, write, format, repair, patch and diff:
+
+```python
+import rattlejson
+
+rattlejson.loads('{"id": 12345678901234567890}')  # {'id': 12345678901234567890}
+rattlejson.repair("{name: 'Ada',}").text          # '{"name": "Ada"}'
+```
+
+```js
+import { parse, repair } from 'rattlejson';
+
+parse('{"id": 12345678901234567890}'); // { id: 12345678901234567890n }
+repair("{name: 'Ada',}").text; // '{"name": "Ada"}'
+```
+
+## Library guide
 
 ### Errors
 
@@ -179,7 +203,7 @@ for fix in &repaired.fixes {
 Repair never runs unless you call it. [The module's docs](src/repair.rs) list
 every kind of fix.
 
-## The `rattlejson` command
+## Command line
 
 ```text
 rattlejson check  [FILE...]          Check that each file is valid JSON
@@ -211,74 +235,21 @@ a
 for CI. `fmt --check` and `fix --check` exit 1 when a file would change. Run
 `rattlejson --help` for every option.
 
-### Releases
+## Verification
 
-Each [release](https://github.com/Layfate/RattleJSON/releases) has these files, with their checksums in `SHA256SUMS`:
-
-| File | What |
+| What | How it is checked |
 |---|---|
-| `rattlejson-VERSION-x86_64-linux-proved.tar.gz` | The command that Rattle built and proved, with its contracts and proofs |
-| `rattlejson-VERSION-TARGET.tar.gz` | The command built by rustc, for Linux (x86-64 and ARM64, static), macOS (ARM64) and Windows (x86-64) |
-| `rattlejson-c-VERSION-TARGET.tar.gz` | The C header with the shared and static libraries, for the same platforms |
-| `rattlejson-VERSION-py3-none-PLATFORM.whl` | The Python package, for the same platforms |
-| `rattlejson-node-VERSION.tgz` | The Node.js package, for every platform |
+| The command that Rattle builds has no undefined behaviour | **Proved** |
+| Numbers, UTF-8 and `\u` escapes are validated exactly as RFC 8259 and the Unicode Standard define them | **Proved** |
+| The parser as a whole accepts exactly JSON | Tested: conformance suites, property tests, six fuzz targets, and 4 million texts per push compared with each of serde_json, simd-json and sonic-rs |
 
-From source:
+The proofs cover the build by Rattle. Builds by cargo, which include the C, Python and Node.js packages, compile the same source with rustc and are tested, not proved.
 
-```sh
-cargo install --git https://github.com/Layfate/RattleJSON rattlejson-cli
-```
-
-[docs/RATTLE.md](docs/RATTLE.md) says how to build the command with Rattle.
-
-## From other languages
-
-| Language | How | |
-|---|---|---|
-| C | A shared or static library with one header | [`capi/`](capi/README.md) |
-| Python 3.9+ | The C library, through `ctypes` | [`bindings/python/`](bindings/python/README.md) |
-| Node.js 20+ | WebAssembly, so nothing compiles on install | [`bindings/node/`](bindings/node/README.md) |
-
-```python
-import rattlejson
-
-rattlejson.loads('{"id": 12345678901234567890}')  # {'id': 12345678901234567890}
-rattlejson.repair("{name: 'Ada',}").text          # '{"name": "Ada"}'
-```
-
-```js
-import { parse, repair } from 'rattlejson';
-
-parse('{"id": 12345678901234567890}'); // { id: 12345678901234567890n }
-repair("{name: 'Ada',}").text; // '{"name": "Ada"}'
-```
-
-All three parse, format, canonicalize, repair, patch and diff, and give the same errors with the same positions. They aren't on PyPI or npm yet. rustc builds them, so they run the same code as the proved command but not the same machine code.
-
-## With supabase-rattle
-
-[`examples/supabase`](examples/supabase/src/main.rs) uses
-[supabase-rattle](https://github.com/Layfate/supabase-rattle) to read a
-table, keeps a lossless snapshot of it, and prints a JSON Patch of what
-changed since the last run. CI runs it against a real local Supabase with a
-`bigint` id of `9007199254740993`, which a double would round to
-`9007199254740992`:
-
-```console
-$ cargo run --manifest-path examples/supabase/Cargo.toml -- todos
-todos: 1 change(s) since the last snapshot:
-[
-  {
-    "op": "replace",
-    "path": "/9007199254740993/done",
-    "value": true
-  }
-]
-```
+Each run of the [Rattle workflow](https://github.com/Layfate/RattleJSON/actions/workflows/rattle.yml) publishes the proved command with its contracts, proofs and checksums. [VERIFICATION.md](VERIFICATION.md) lists every property, and what the proofs assume.
 
 ## Performance
 
-Rattle's build and rustc's build of the same source, and serde_json, on generated documents of 8 MiB. Rates are in MiB/s. Memory is the process's peak, as a multiple of the document's size, and includes the document itself.
+Throughput in MiB/s on generated documents of 8 MiB. Memory is the process's peak, as a multiple of the document's size, and includes the document itself.
 
 | Document | Program | Parse | Validate | Write | Memory, parsing | Memory, validating |
 |---|---|---:|---:|---:|---:|---:|
@@ -292,36 +263,26 @@ Rattle's build and rustc's build of the same source, and serde_json, on generate
 | | RattleJSON, built by rustc | 200 | 211 | 632 | 2.5× | 1.3× |
 | | serde_json, built by rustc | 320 | – | 819 | 2.5× | – |
 
-These are medians of five rounds on one GitHub-hosted runner (Xeon Platinum 8573C, rustc 1.100.1), which other jobs share, so expect other figures elsewhere. Each compiler's program uses its own allocator. The [Bench workflow](.github/workflows/bench.yml) measures them again, and [`bench/compare.py`](bench/compare.py) does it on your machine.
+These are medians of five rounds on a shared GitHub-hosted runner (Xeon Platinum 8573C, rustc 1.100.1), so expect other figures elsewhere. RattleJSON keeps each number's digits and checks its limits as it parses, which serde_json's `Value` doesn't. Run [`bench/compare.py`](bench/compare.py) to measure your own machine.
 
-Parsing keeps each number's digits rather than converting it to a double, and checks every limit as it goes; serde_json's `Value` does neither. The code is written to be proved first and to be fast second: no `unsafe`, no SIMD, and plain loops that Rattle's prover can follow.
+## Documentation
 
-## Project layout
-
-| Path | What |
+| Document | Contents |
 |---|---|
-| `src/` | The library: `reader.rs` (the streaming parser everything is built on), `tree.rs`, `write.rs`, `number.rs`, `unicode.rs`, `pointer.rs`, `patch.rs`, `canonical.rs`, `repair.rs`, `error.rs` |
-| `kernel/` | The functions with proved contracts, their specifications and proofs |
-| `cli/` | The `rattlejson` command |
-| `capi/`, `bindings/` | The C interface, and the Python and Node.js packages |
-| `tests/` | Conformance suites (`tests/data`, vendored with their licenses) and property tests |
-| `fuzz/` | cargo-fuzz targets |
-| `differential/` | Comparison with serde_json, simd-json and sonic-rs |
-| `bench/` | The benchmark of throughput and memory |
-| `examples/supabase/` | The supabase-rattle drift detector |
-
-[ARCHITECTURE.md](ARCHITECTURE.md) explains the design,
-[COMPATIBILITY.md](COMPATIBILITY.md) every choice that RFC 8259 leaves to the
-implementation, and [ROADMAP.md](ROADMAP.md) what comes next.
+| [VERIFICATION.md](VERIFICATION.md) | What is proved, tested and assumed |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The design, and where the code is |
+| [COMPATIBILITY.md](COMPATIBILITY.md) | Every choice that RFC 8259 leaves to the implementation |
+| [docs/RATTLE.md](docs/RATTLE.md) | Building and proving with Rattle |
+| [ROADMAP.md](ROADMAP.md) | What comes next |
+| [CHANGELOG.md](CHANGELOG.md) | What changed |
+| [`examples/supabase/`](examples/supabase/src/main.rs) | An example with [supabase-rattle](https://github.com/Layfate/supabase-rattle) that reports a table's changes as a JSON Patch |
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), including the rules that keep the code
-inside Rattle's dialect. Security reports go through
-[SECURITY.md](SECURITY.md).
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup, the checks and the rules for code that Rattle accepts. Please report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 
-Either of [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your
-option. The conformance suites under `tests/data` keep their own licenses
-(MIT and Apache 2.0), which are next to them.
+RattleJSON is dual-licensed under the [MIT License](LICENSE-MIT) and the [Apache License 2.0](LICENSE-APACHE). You may use it under the terms of whichever license you choose.
+
+The third-party test suites in `tests/data` are covered by their own licenses, which are included beside them.

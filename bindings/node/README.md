@@ -2,7 +2,7 @@
 
 JSON with exact errors, lossless numbers, JSON Patch, canonical JSON and repair, for Node.js 20 and later. It is [RattleJSON](https://github.com/Layfate/RattleJSON) compiled to WebAssembly, so one package runs on every platform and compiles nothing when installed.
 
-It isn't on npm. Install the package from the releases page, or build it from a checkout, which needs Rust and its `wasm32-unknown-unknown` target:
+It isn't on npm yet. Build the package from a checkout, which needs Rust and its `wasm32-unknown-unknown` target:
 
 ```sh
 cd bindings/node && npm run build && npm pack

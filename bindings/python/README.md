@@ -2,7 +2,7 @@
 
 JSON with exact errors, lossless numbers, JSON Patch, canonical JSON and repair, for Python 3.9 and later. It calls [RattleJSON](https://github.com/Layfate/RattleJSON) through its C interface.
 
-It isn't on PyPI. Install it from a checkout, which needs Rust, or from a wheel on the releases page:
+It isn't on PyPI yet. Install it from a checkout, which needs Rust:
 
 ```sh
 pip install ./bindings/python

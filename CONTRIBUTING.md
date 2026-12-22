@@ -85,6 +85,16 @@ which is close to Rust 2024 but stricter in places that rustc won't catch:
 4. Tag `vX.Y.Z` on `main` and push the tag. The workflow then does the same
    and publishes the release.
 
+A release has these files, with their checksums in `SHA256SUMS`:
+
+| File | What |
+|---|---|
+| `rattlejson-VERSION-x86_64-linux-proved.tar.gz` | The command that Rattle built and proved, with its contracts and proofs |
+| `rattlejson-VERSION-TARGET.tar.gz` | The command built by rustc, for Linux (x86-64 and ARM64, static), macOS (ARM64) and Windows (x86-64) |
+| `rattlejson-c-VERSION-TARGET.tar.gz` | The C header with the shared and static libraries, for the same platforms |
+| `rattlejson-VERSION-py3-none-PLATFORM.whl` | The Python package, for the same platforms |
+| `rattlejson-node-VERSION.tgz` | The Node.js package, for every platform |
+
 ## Commits
 
 Keep commits focused, with a message that says what changed and why.
