@@ -1,7 +1,8 @@
 name: Bench
 
-# Throughput against serde_json, written to the run's summary. By hand only:
-# shared runners are too noisy to gate anything on.
+# Throughput and peak memory of the library as Rattle and rustc build it, and
+# of serde_json, written to the run's summary. By hand only: shared runners
+# are too noisy to gate anything on.
 
 on:
   workflow_dispatch:
@@ -11,17 +12,26 @@ permissions:
 
 jobs:
   bench:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+      - name: Make room for the proofs
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - uses: CS21B043/setup-rattle@243b80176b64ddf5616130a495b682075519e625
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Run
+      - name: Build
+        run: |
+          bazel build --noshow_progress --override_module=rattle="$RATTLE_WORKSPACE" //bench/native:measure
+          cargo build --release -p rattlejson-bench -p rattlejson-measure
+      - name: Measure
+        shell: bash
         run: |
           {
-            echo "## Throughput (MiB/s, median of 9)"
+            echo "## Throughput and memory"
             echo
-            echo '```'
-            cargo run --release -q -p rattlejson-bench
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+            python3 bench/compare.py --rattle bazel-bin/bench/native/measure --rounds 5
+            echo
+            echo "On $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs), a GitHub-hosted runner, with $(rustc --version)."
+          } | tee -a "$GITHUB_STEP_SUMMARY"

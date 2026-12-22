@@ -1,6 +1,4 @@
-# Throughput benchmark: RattleJSON against serde_json on generated data.
-#   cargo run --release -p rattlejson-bench
-# Only this crate depends on anything; the library has no dependencies.
+# The benchmark's documents, and serde_json's figures. bench/compare.py runs it.
 [package]
 name = "rattlejson-bench"
 version = "0.0.0"
@@ -8,5 +6,4 @@ edition = "2024"
 publish = false
 
 [dependencies]
-rattlejson = { path = ".." }
 serde_json = "1"

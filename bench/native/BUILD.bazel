@@ -1,0 +1,12 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# What bench/compare.py runs for Rattle's figures.
+rattle_binary(
+    name = "measure",
+    deps = [
+        "//:rattlejson",
+        "@rattle//library/std",
+    ],
+    # Every optimization, as for a release.
+    o3 = True,
+)

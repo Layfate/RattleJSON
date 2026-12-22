@@ -16,7 +16,7 @@ categories = ["parser-implementations", "encoding"]
 exclude = ["/tests/data", "/tests/versions.rs", "/fuzz", "/bench", "/bindings", "/examples", "/kernel"]
 
 [workspace]
-members = ["cli", "bench", "capi", "differential", "kernel/twin"]
+members = ["cli", "bench", "bench/native", "capi", "differential", "kernel/twin"]
 # cargo-fuzz targets build on nightly in their own workspace, and the Supabase
 # example fetches supabase-rattle from GitHub, so neither is a member.
 exclude = ["fuzz", "examples/supabase"]

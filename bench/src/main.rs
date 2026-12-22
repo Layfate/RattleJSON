@@ -1,10 +1,13 @@
-//! Throughput of RattleJSON against serde_json, on generated documents.
-//!
-//! `cargo run --release -p rattlejson-bench [MiB]` (default 8 MiB per document).
-//! Each figure is the median of nine runs, in MiB of input per second.
+//! Writes the benchmark's documents, and measures serde_json on them.
+//! `bench/compare.py` runs this and the program in `native/`, which measures
+//! RattleJSON.
 
 use std::hint::black_box;
-use std::time::Instant;
+
+#[path = "../native/src/measure.rs"]
+mod measure;
+
+type Generator = fn(usize, &mut Rng) -> String;
 
 /// A fixed-seed generator, so every run measures the same documents.
 struct Rng(u64);
@@ -95,57 +98,36 @@ fn strings(size: usize, rng: &mut Rng) -> String {
     out
 }
 
-fn median_mib_per_s<F: FnMut()>(bytes: usize, mut f: F) -> f64 {
-    f();
-    let mut rates = Vec::new();
-    for _ in 0..9 {
-        let start = Instant::now();
-        f();
-        let seconds = start.elapsed().as_secs_f64();
-        rates.push(bytes as f64 / (1024.0 * 1024.0) / seconds);
-    }
-    rates.sort_by(|a, b| a.total_cmp(b));
-    rates[rates.len() / 2]
+fn usage() -> ! {
+    eprintln!("usage: rattlejson-bench documents FOLDER MIB | parse FILE SECONDS | write FILE SECONDS");
+    std::process::exit(2)
 }
 
 fn main() {
-    let mib: usize = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(8);
-    let size = mib << 20;
-    let mut rng = Rng(0x00C0_FFEE);
-    let documents = [
-        ("records", records(size, &mut rng)),
-        ("numbers", numbers(size, &mut rng)),
-        ("strings", strings(size, &mut rng)),
-    ];
-
-    println!(
-        "{:<10} {:>14} {:>16} {:>14} {:>14} {:>16}",
-        "document", "rattlejson", "rattlejson", "serde_json", "rattlejson", "serde_json"
-    );
-    println!("{:<10} {:>14} {:>16} {:>14} {:>14} {:>16}", "", "parse", "validate", "parse", "write", "write");
-    for (name, text) in &documents {
-        let bytes = text.len();
-        let options = rattlejson::Options::default();
-        let parse = median_mib_per_s(bytes, || {
-            black_box(rattlejson::parse_with(black_box(text.as_bytes()), &options).ok());
-        });
-        let validate = median_mib_per_s(bytes, || {
-            black_box(rattlejson::validate(black_box(text.as_bytes()), &options).ok());
-        });
-        let serde_parse = median_mib_per_s(bytes, || {
-            black_box(serde_json::from_str::<serde_json::Value>(black_box(text)).ok());
-        });
-        let ours = rattlejson::parse(text).expect("generated JSON parses");
-        let theirs: serde_json::Value = serde_json::from_str(text).expect("generated JSON parses");
-        let write = median_mib_per_s(bytes, || {
-            black_box(rattlejson::to_string(black_box(&ours)));
-        });
-        let serde_write = median_mib_per_s(bytes, || {
-            black_box(serde_json::to_string(black_box(&theirs)).ok());
-        });
-        println!(
-            "{:<10} {:>9.0} MiB/s {:>11.0} MiB/s {:>9.0} MiB/s {:>9.0} MiB/s {:>11.0} MiB/s",
-            name, parse, validate, serde_parse, write, serde_write
-        );
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let [command, path, amount] = arguments.as_slice() else { usage() };
+    if command == "documents" {
+        let size = amount.parse::<usize>().unwrap_or_else(|_| usage()) << 20;
+        let mut rng = Rng(0x00C0_FFEE);
+        let generators: [(&str, Generator); 3] = [("records", records), ("numbers", numbers), ("strings", strings)];
+        for (name, generate) in generators {
+            let file = std::path::Path::new(path).join(format!("{name}.json"));
+            std::fs::write(file, generate(size, &mut rng)).expect("the folder can be written to");
+        }
+        return;
+    }
+    let data = std::fs::read(path).expect("the file can be read");
+    let seconds: f64 = amount.parse().unwrap_or_else(|_| usage());
+    match command.as_str() {
+        "parse" => measure::report(data.len(), seconds, || {
+            black_box(serde_json::from_slice::<serde_json::Value>(black_box(&data)).is_ok());
+        }),
+        "write" => {
+            let value: serde_json::Value = serde_json::from_slice(&data).expect("the file is JSON");
+            measure::report(data.len(), seconds, || {
+                black_box(serde_json::to_string(black_box(&value)).unwrap().len());
+            });
+        }
+        _ => usage(),
     }
 }

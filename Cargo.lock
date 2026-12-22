@@ -316,6 +316,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rattlejson-measure"
+version = "0.0.0"
+dependencies = [
+ "rattlejson",
+]
+
+[[package]]
 name = "ref-cast"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"

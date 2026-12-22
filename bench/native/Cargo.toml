@@ -1,0 +1,10 @@
+# Measures one operation on one file. It has no dependencies, so Rattle and
+# rustc both build it, and bench/compare.py compares the two.
+[package]
+name = "rattlejson-measure"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rattlejson = { path = "../.." }
