@@ -1,0 +1,16 @@
+# The C interface, which the Python and Node.js bindings also use. All of the
+# project's `unsafe` is here, at the boundary; the library itself has none.
+[package]
+name = "rattlejson-c"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "rattlejson_c"
+path = "src/lib.rs"
+crate-type = ["cdylib", "staticlib"]
+doc = false
+
+[dependencies]
+rattlejson = { path = ".." }

@@ -1,0 +1,29 @@
+{
+  "name": "rattlejson",
+  "version": "0.1.0",
+  "description": "JSON with exact errors, lossless numbers, JSON Patch, canonical JSON and repair",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Layfate/RattleJSON.git",
+    "directory": "bindings/node"
+  },
+  "type": "module",
+  "exports": {
+    "types": "./index.d.ts",
+    "default": "./index.js"
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "rattlejson.wasm"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test"
+  }
+}

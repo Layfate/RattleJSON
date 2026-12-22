@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rattlejson"
+version = "0.1.0"
+description = "JSON with exact errors, lossless numbers, JSON Patch, canonical JSON and repair"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT OR Apache-2.0"
+classifiers = ["Development Status :: 3 - Alpha", "Typing :: Typed"]
+
+[project.urls]
+Repository = "https://github.com/Layfate/RattleJSON"
+
+[tool.setuptools]
+packages = ["rattlejson"]
+
+[tool.setuptools.package-data]
+rattlejson = ["py.typed", "*.so", "*.dylib", "*.dll"]

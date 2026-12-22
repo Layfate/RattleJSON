@@ -10,8 +10,8 @@ permissions:
 
 jobs:
   check:
-    # Stock Rust on every platform. Rattle itself runs only on x86-64 Linux
-    # and needs a self-hosted runner (see rattle.yml).
+    # Stock Rust on every platform. Rattle runs only on x86-64 Linux, and has
+    # a workflow of its own (rattle.yml).
     strategy:
       fail-fast: false
       matrix:
@@ -84,28 +84,86 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p rattlejson-cli
-      - name: Exercise every command
+      - run: bash cli/tests/exercise.sh target/release/rattlejson
+
+  bindings:
+    # The C interface, and the Python and Node.js packages over it, each
+    # tested as its users get it.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, python: "3.9", node: "20"}
+          - {os: ubuntu-latest, python: "3.14", node: "24"}
+          - {os: windows-latest, python: "3.13", node: "24"}
+          - {os: macos-latest, python: "3.13", node: "24"}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: cargo build --release -p rattlejson-c
+      - name: C
+        shell: bash
         run: |
-          set -eu
-          r=target/release/rattlejson
-          printf '[1, 2,]' > bad.json
-          printf '{"b": [1.50, 1e2], "a": {"z": null}, "id": 12345678901234567890}' > ok.json
-          $r check ok.json
-          if $r check bad.json; then exit 1; fi
-          $r check --format json bad.json > report.json || true
-          grep -q '"code": "trailing-comma"' report.json
-          test "$($r fmt --compact --sort-keys ok.json)" = '{"a":{"z":null},"b":[1.50,1e2],"id":12345678901234567890}'
-          test "$($r canon ok.json)" = '{"a":{"z":null},"b":[1.5,100],"id":12345678901234567000}'
-          test "$($r get /id ok.json)" = '12345678901234567890'
-          test "$($r fix bad.json 2>/dev/null)" = '[1, 2]'
-          printf '[{"op":"add","path":"/c","value":true}]' > p.json
-          test "$($r patch --compact p.json ok.json)" = '{"b":[1.50,1e2],"a":{"z":null},"id":12345678901234567890,"c":true}'
-          # Equal by value: no differences, exit 0.
-          printf '{"id": 12345678901234567890, "a": {"z": null}, "b": [1.5, 100]}' > same.json
-          test "$($r diff --compact ok.json same.json)" = '[]'
-          # A real difference: exit 1 with the patch.
-          printf '{"b": [1.5, 100], "a": {"z": 0}, "id": 12345678901234567891}' > other.json
-          set +e; out=$($r diff --compact ok.json other.json); status=$?; set -e
-          test "$status" = 1
-          test "$out" = '[{"op":"replace","path":"/a/z","value":0},{"op":"replace","path":"/id","value":12345678901234567891}]'
-          echo '{"a":1}' | $r check -
+          flags="-std=c11 -Wall -Wextra -Werror -Icapi/include"
+          case "$RUNNER_OS" in
+            Windows)
+              gcc $flags capi/tests/test.c target/release/rattlejson_c.dll -o target/release/ctest
+              target/release/ctest ;;
+            Linux)
+              # The static library, with checks for leaks and bad memory use.
+              cc $flags -g -fsanitize=address,undefined capi/tests/test.c target/release/librattlejson_c.a \
+                -lpthread -ldl -lm -o ctest
+              ./ctest ;;
+            macOS)
+              cc $flags capi/tests/test.c target/release/librattlejson_c.a -o ctest
+              ./ctest ;;
+          esac
+      - name: Python, from its wheel
+        shell: bash
+        run: |
+          python -m pip wheel -q --no-deps -w wheels ./bindings/python
+          ls wheels
+          python -m pip install -q wheels/*.whl
+          python bindings/python/tests/test_rattlejson.py
+      - name: Node.js, from its package
+        shell: bash
+        run: |
+          cd bindings/node
+          npm run -s build
+          node --test
+          npm pack --silent
+          mkdir "$RUNNER_TEMP/app"
+          cp rattlejson-*.tgz "$RUNNER_TEMP/app/rattlejson.tgz"
+          cd "$RUNNER_TEMP/app"
+          npm init -y > /dev/null
+          npm install --silent ./rattlejson.tgz
+          node --input-type=module -e "import { parse } from 'rattlejson'; if (parse('[1]')[0] !== 1) process.exit(1)"
+      - name: The type declarations hold
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: bindings/node
+        run: npx --yes -p typescript@5.9 tsc --noEmit --strict --target es2022 --module nodenext types/usage.ts
+
+  differential:
+    # The same texts through RattleJSON and three other parsers.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p rattlejson-differential
+      - name: Compare
+        run: |
+          # A new seed each time, which the output names if they disagree.
+          echo "## Differential testing" >> "$GITHUB_STEP_SUMMARY"
+          target/release/rattlejson-differential 2000000 "$GITHUB_RUN_NUMBER" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
