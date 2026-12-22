@@ -1,28 +1,21 @@
 # Roadmap
 
-## Now: 0.1
+## Now
 
-The library, the CLI, the conformance suites, fuzzing, and a Bazel build
-for Rattle that hasn't yet been run.
+The library and the command, built and proved free of undefined behaviour by Rattle, with contracts for the number grammar, UTF-8 and escapes. Bindings for C, Python and Node.js, conformance suites, fuzzing and differential testing.
 
-## Next: built and proved by Rattle
+## Next: more proofs
 
-1. Build with Rattle on x86-64 Linux, fix what the dialect refuses, and get
-   the automatic proof of freedom from undefined behaviour.
-2. Contracts in AnTT for the kernels: UTF-8 sequences, the number grammar,
-   exact number equality.
-3. The reader: totality, abort-freedom, and the resource bounds.
-4. The reader against an AnTT grammar of RFC 8259, and the writer against
-   the reader.
+1. The reader: totality, abort-freedom, and the resource bounds.
+2. Exact number equality.
+3. The reader against an AnTT grammar of RFC 8259, and the writer against the reader.
 
 [VERIFICATION.md](VERIFICATION.md) tracks each property.
 
 ## Later
 
-- **Bindings for other languages.** Rattle can export a crate as a C library
-  (`rattle_exports`), which would let Go, Python, Rust and TypeScript (through
-  Node's N-API or WebAssembly) call the verified core. TypeScript bindings
-  would be optional and generated, not a second implementation.
+- **Packages on PyPI and npm.** For now they are files of each release.
+- **A C library built by Rattle.** Rattle can export a crate to C (`rattle_exports`), so that the bindings could run its machine code instead of rustc's.
 - **Faster parsing** where it doesn't cost provability: SIMD scanning of
   string runs once Rattle's `Simd` has contracts that make it worth proving.
 - **JSON Schema** validation, built on the reader.

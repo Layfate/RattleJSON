@@ -19,7 +19,9 @@ A parser is a security boundary, so these are all security bugs:
 - accepting input that isn't JSON, or refusing JSON, under the default options;
 - the streaming and in-memory parsers disagreeing about the same input;
 - repair returning invalid JSON, or changing valid JSON;
-- a JSON Patch that fails yet changes the document.
+- a JSON Patch that fails yet changes the document;
+- memory errors in the C interface, or in the Python and Node.js packages, when
+  the caller keeps to what `rattlejson.h` asks.
 
 ## Parsing untrusted input
 

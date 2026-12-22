@@ -46,6 +46,12 @@ a time.
   path, which is the one that reports errors, so both give the same answer.
 - **Errors stick:** after one, every call returns it again.
 
+- **Proved decisions.** Whether a number, a UTF-8 sequence or a `\u` escape is
+  valid is decided by the functions in [`kernel/`](kernel/src/lib.rt), which
+  have contracts that Rattle proves ([VERIFICATION.md](VERIFICATION.md)).
+  They are a crate of their own, because the Rust dialect of `src/` can't
+  hold contracts. cargo compiles `src/kernel.rs`, a generated copy.
+
 ## Values
 
 - [`Value`](src/value.rs) is the usual enum. [`Object`](src/object.rs) keeps
@@ -76,6 +82,13 @@ follow that way.
 ## Why no dependencies
 
 Rattle has no package registry, and every dependency would be more code to
-trust or prove. The library uses only `std`; the CLI likewise. Only the
-benchmark (serde_json, for comparison) and the fuzz targets (libfuzzer-sys)
-have dependencies, and neither is part of what ships.
+trust or prove. The library uses only `std`; the CLI and the C interface
+likewise. Only the benchmark, the differential tests (the parsers that they
+compare with) and the fuzz targets (libfuzzer-sys) have dependencies, and none
+of them is part of what ships.
+
+## Bindings
+
+[`capi/`](capi/src/lib.rs) wraps the library in C functions. It is a crate of its own, so that the library can go on forbidding `unsafe`. A call returns one result, which owns the document, the text or the error, and every pointer that C gets borrows from it.
+
+Python and Node.js use the same functions, but crossing the boundary once for each value would be slow. So a document crosses it whole, as a [flat list of events](capi/src/events.rs) that each side turns into its own values. Python loads the shared library, and Node.js runs the crate as WebAssembly.

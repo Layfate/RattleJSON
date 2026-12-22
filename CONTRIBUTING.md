@@ -2,12 +2,11 @@
 
 Thanks for helping. The most useful contributions right now:
 
-1. **Building it with Rattle.** If you have a Rattle toolchain, run
-   `bazel build //:rattlejson //cli:rattlejson` and `bazel test //:rattlejson_test`
-   (see [docs/RATTLE.md](docs/RATTLE.md)), and open an issue or a pull request
-   with whatever breaks.
-2. **Proofs.** Contracts for the kernels listed in
-   [VERIFICATION.md](VERIFICATION.md), starting with `unicode.rs`.
+1. **Proofs.** [VERIFICATION.md](VERIFICATION.md) lists what is proved and
+   what isn't yet, and [docs/RATTLE.md](docs/RATTLE.md#changing-a-kernel)
+   how to work on a contract. CI proves every pull request, so you don't need
+   the toolchain to try one.
+2. **Bindings** for other languages, over the C interface in `capi/`.
 3. **Inputs that break it.** A crash, a wrong answer, or a repair that
    guesses badly. The smallest input that shows it is the best report.
 
@@ -18,13 +17,22 @@ cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo test --release --test properties     # the property tests, faster
+cargo run --release -p rattlejson-differential   # against other parsers
+```
+
+For the bindings:
+
+```sh
+cargo build --release -p rattlejson-c
+PYTHONPATH=bindings/python python bindings/python/tests/test_rattlejson.py
+cd bindings/node && npm run build && npm test
 ```
 
 Fuzzing needs nightly Rust and cargo-fuzz, on Linux or macOS:
 `cd fuzz && cargo +nightly fuzz run parse`. The targets are `parse`,
-`repair`, `patch`, `canonical` and `number`.
+`repair`, `patch`, `canonical`, `number` and `differential`.
 
-The benchmark: `cargo run --release -p rattlejson-bench`.
+For the benchmark, see the top of `bench/compare.py`.
 
 Add a test for every change: a unit test beside the code for a module's own
 behaviour, a case in `tests/properties.rs` for a property that should hold for
@@ -33,7 +41,10 @@ JSONTestSuite case is decided (and then COMPATIBILITY.md too).
 
 ## Rules for the library
 
-- **No dependencies, no `unsafe`.** CI checks both.
+- **No dependencies, no `unsafe`.** CI checks both. The C interface needs
+  `unsafe`, so it is a crate of its own, `capi/`.
+- **`src/kernel.rs` is generated.** Change `kernel/src/lib.rt`, and run
+  `cargo run -p kernel-twin`.
 - **No recursion on the input's nesting** in parsing or writing. Use an
   explicit stack, as `reader.rs`, `tree.rs` and `write.rs` do.
 - **Anything the input controls is bounded** by `Limits`, and arithmetic on
@@ -59,7 +70,7 @@ which is close to Rust 2024 but stricter in places that rustc won't catch:
 - **No procedural macros, no build scripts, no crates** in `src/` or `cli/`.
   `macro_rules!` is fine.
 - **`env!` reads only Bazel's `crate_env`.** Keep `BUILD.bazel`'s
-  `CARGO_PKG_VERSION` equal to `Cargo.toml`'s version; the release workflow
+  `CARGO_PKG_VERSION` equal to `Cargo.toml`'s version; `tests/versions.rs`
   checks it.
 - **Prefer plain `match`es and counted loops** to closures and iterator
   chains in the library, so the code stays easy to prove.
@@ -67,10 +78,12 @@ which is close to Rust 2024 but stricter in places that rustc won't catch:
 ## Releasing
 
 1. Move CHANGELOG.md's Unreleased section under the new version.
-2. Set the version in `Cargo.toml`, `cli/Cargo.toml`, `MODULE.bazel` and
-   `BUILD.bazel`'s `crate_env`.
-3. Tag `vX.Y.Z` on `main` and push the tag. The release workflow checks the
-   versions, builds the binaries and publishes the release.
+2. Set the version in `Cargo.toml` and in the files that `tests/versions.rs`
+   lists, then run `cargo test --test versions`.
+3. To try the release first, start the Release workflow by hand. It builds and
+   checks every file, and publishes nothing.
+4. Tag `vX.Y.Z` on `main` and push the tag. The workflow then does the same
+   and publishes the release.
 
 ## Commits
 

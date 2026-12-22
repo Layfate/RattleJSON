@@ -8,6 +8,7 @@
 <p align="center">
   <a href="https://github.com/Layfate/RattleJSON/actions/workflows/ci.yml"><img src="https://github.com/Layfate/RattleJSON/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/Layfate/RattleJSON/actions/workflows/fuzz.yml"><img src="https://github.com/Layfate/RattleJSON/actions/workflows/fuzz.yml/badge.svg" alt="Fuzz"></a>
+  <a href="https://github.com/Layfate/RattleJSON/actions/workflows/rattle.yml"><img src="https://github.com/Layfate/RattleJSON/actions/workflows/rattle.yml/badge.svg" alt="Rattle"></a>
   <a href="https://github.com/Layfate/RattleJSON/actions/workflows/supabase.yml"><img src="https://github.com/Layfate/RattleJSON/actions/workflows/supabase.yml/badge.svg" alt="Supabase"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="License: MIT OR Apache-2.0"></a>
 </p>
@@ -45,18 +46,10 @@ seriously as the language does:
 **Experimental, for a research-preview language.** Don't rely on it in
 production yet. Specifically:
 
-- **Not yet compiled by Rattle.** The code keeps to Rattle's
-  [Rust dialect](https://github.com/anthropics/rattle/blob/main/rattle/tests/dialect/README.md),
-  and `BUILD.bazel` builds it with Rattle, but bootstrapping Rattle needs x86-64
-  Linux, hours and 16–32 GB of memory, so hosted CI builds the same sources
-  with stock Rust. See [docs/RATTLE.md](docs/RATTLE.md) to build it natively.
-- **No proof has been run yet.** A Rattle build proves the crate free of
-  undefined behaviour; the functional contracts (written in AnTT, Rattle's
-  proof language) are planned. [VERIFICATION.md](VERIFICATION.md) lists what
-  is proved, what is tested instead, and what is assumed.
-- Everything is tested on every push: 69 unit tests, 8 doc tests, three official
-  conformance suites, about 80,000 fixed-seed property cases and five
-  libFuzzer targets.
+- **Built and proved by Rattle on every push.** The command that Rattle builds is proved free of undefined behaviour. The functions that check numbers, UTF-8 and `\u` escapes are proved to follow RFC 8259 and the Unicode Standard exactly. Each run of the [Rattle workflow](https://github.com/Layfate/RattleJSON/actions/workflows/rattle.yml) publishes the command with its proofs.
+- **The whole parser isn't proved correct.** That it accepts exactly JSON is tested. [VERIFICATION.md](VERIFICATION.md) lists what is proved, what is tested instead, and what is assumed.
+- **A build by cargo isn't proved.** It is the same source, compiled by rustc. Neither are the C, Python and Node.js packages, which contain that build.
+- Everything is tested on every push: unit and property tests, three official conformance suites, six libFuzzer targets, and 4 million texts compared with each of [serde_json, simd-json and sonic-rs](VERIFICATION.md#differential-testing).
 
 ## Using the library
 
@@ -218,15 +211,49 @@ a
 for CI. `fmt --check` and `fix --check` exit 1 when a file would change. Run
 `rattlejson --help` for every option.
 
-Prebuilt binaries are attached to each [release](https://github.com/Layfate/RattleJSON/releases):
-a static x86-64 Linux build first, then Linux (glibc), macOS and Windows
-builds. From source:
+### Releases
+
+Each [release](https://github.com/Layfate/RattleJSON/releases) has these files, with their checksums in `SHA256SUMS`:
+
+| File | What |
+|---|---|
+| `rattlejson-VERSION-x86_64-linux-proved.tar.gz` | The command that Rattle built and proved, with its contracts and proofs |
+| `rattlejson-VERSION-TARGET.tar.gz` | The command built by rustc, for Linux (x86-64 and ARM64, static), macOS (ARM64) and Windows (x86-64) |
+| `rattlejson-c-VERSION-TARGET.tar.gz` | The C header with the shared and static libraries, for the same platforms |
+| `rattlejson-VERSION-py3-none-PLATFORM.whl` | The Python package, for the same platforms |
+| `rattlejson-node-VERSION.tgz` | The Node.js package, for every platform |
+
+From source:
 
 ```sh
 cargo install --git https://github.com/Layfate/RattleJSON rattlejson-cli
-# or, with Rattle on x86-64 Linux:
-bazel build //cli:rattlejson
 ```
+
+[docs/RATTLE.md](docs/RATTLE.md) says how to build the command with Rattle.
+
+## From other languages
+
+| Language | How | |
+|---|---|---|
+| C | A shared or static library with one header | [`capi/`](capi/README.md) |
+| Python 3.9+ | The C library, through `ctypes` | [`bindings/python/`](bindings/python/README.md) |
+| Node.js 20+ | WebAssembly, so nothing compiles on install | [`bindings/node/`](bindings/node/README.md) |
+
+```python
+import rattlejson
+
+rattlejson.loads('{"id": 12345678901234567890}')  # {'id': 12345678901234567890}
+rattlejson.repair("{name: 'Ada',}").text          # '{"name": "Ada"}'
+```
+
+```js
+import { parse, repair } from 'rattlejson';
+
+parse('{"id": 12345678901234567890}'); // { id: 12345678901234567890n }
+repair("{name: 'Ada',}").text; // '{"name": "Ada"}'
+```
+
+All three parse, format, canonicalize, repair, patch and diff, and give the same errors with the same positions. They aren't on PyPI or npm yet. rustc builds them, so they run the same code as the proved command but not the same machine code.
 
 ## With supabase-rattle
 
@@ -251,29 +278,36 @@ todos: 1 change(s) since the last snapshot:
 
 ## Performance
 
-Median throughput on generated 8 MiB documents (`cargo run --release -p rattlejson-bench`),
-on a 16-thread x86-64 Windows machine with stock Rust 1.100:
+Rattle's build and rustc's build of the same source, and serde_json, on generated documents of 8 MiB. Rates are in MiB/s. Memory is the process's peak, as a multiple of the document's size, and includes the document itself.
 
-| Document | RattleJSON parse | RattleJSON validate | serde_json parse | RattleJSON write | serde_json write |
-|---|---|---|---|---|---|
-| API records | 60 MiB/s | 122 MiB/s | 60 MiB/s | 281 MiB/s | 255 MiB/s |
-| Coordinates | 74 MiB/s | 178 MiB/s | 130 MiB/s | 359 MiB/s | 305 MiB/s |
-| Long strings | 273 MiB/s | 342 MiB/s | 599 MiB/s | 694 MiB/s | 773 MiB/s |
+| Document | Program | Parse | Validate | Write | Memory, parsing | Memory, validating |
+|---|---|---:|---:|---:|---:|---:|
+| API records | RattleJSON, built by Rattle | 95 | 148 | 486 | 9.8× | 1.1× |
+| | RattleJSON, built by rustc | 54 | 148 | 348 | 12.2× | 1.3× |
+| | serde_json, built by rustc | 75 | – | 374 | 16.3× | – |
+| Coordinates | RattleJSON, built by Rattle | 123 | 171 | 742 | 8.8× | 1.1× |
+| | RattleJSON, built by rustc | 74 | 168 | 712 | 9.8× | 1.3× |
+| | serde_json, built by rustc | 130 | – | 426 | 7.8× | – |
+| Long strings | RattleJSON, built by Rattle | 221 | 238 | 699 | 2.4× | 1.1× |
+| | RattleJSON, built by rustc | 200 | 211 | 632 | 2.5× | 1.3× |
+| | serde_json, built by rustc | 320 | – | 819 | 2.5× | – |
 
-Parsing keeps each number's digits rather than converting it to a double,
-and checks every limit as it goes; serde_json's `Value` does neither. The
-code is written to be proved first and to be fast second: no `unsafe`, no
-SIMD, and plain loops that Rattle's prover can follow.
+These are medians of five rounds on one GitHub-hosted runner (Xeon Platinum 8573C, rustc 1.100.1), which other jobs share, so expect other figures elsewhere. Each compiler's program uses its own allocator. The [Bench workflow](.github/workflows/bench.yml) measures them again, and [`bench/compare.py`](bench/compare.py) does it on your machine.
+
+Parsing keeps each number's digits rather than converting it to a double, and checks every limit as it goes; serde_json's `Value` does neither. The code is written to be proved first and to be fast second: no `unsafe`, no SIMD, and plain loops that Rattle's prover can follow.
 
 ## Project layout
 
 | Path | What |
 |---|---|
 | `src/` | The library: `reader.rs` (the streaming parser everything is built on), `tree.rs`, `write.rs`, `number.rs`, `unicode.rs`, `pointer.rs`, `patch.rs`, `canonical.rs`, `repair.rs`, `error.rs` |
+| `kernel/` | The functions with proved contracts, their specifications and proofs |
 | `cli/` | The `rattlejson` command |
+| `capi/`, `bindings/` | The C interface, and the Python and Node.js packages |
 | `tests/` | Conformance suites (`tests/data`, vendored with their licenses) and property tests |
 | `fuzz/` | cargo-fuzz targets |
-| `bench/` | The throughput benchmark |
+| `differential/` | Comparison with serde_json, simd-json and sonic-rs |
+| `bench/` | The benchmark of throughput and memory |
 | `examples/supabase/` | The supabase-rattle drift detector |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains the design,

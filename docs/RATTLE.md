@@ -1,12 +1,10 @@
 # Building with the Rattle toolchain
 
-CI checks the crate with stock Rust on every push, because a GitHub-hosted
-runner can't bootstrap Rattle (it takes hours on 12+ cores and 16–32 GB of
-memory). The real build, and its proof, need a machine with the toolchain.
+Rattle runs on x86-64 Linux only. CI builds and proves RattleJSON with it on every push ([below](#in-ci)), and you can do the same on your machine.
 
 ## On your machine
 
-Rattle runs on x86-64 Linux only. On Windows, use WSL 2:
+On Windows, use WSL 2:
 
 ```powershell
 # In an administrator PowerShell, then reboot:
@@ -28,18 +26,19 @@ git clone https://github.com/Layfate/RattleJSON
 # there if yours is elsewhere.
 
 cd RattleJSON
-bazel build //:rattlejson //cli:rattlejson   # compiles and proves freedom from UB
-bazel test //:rattlejson_test                # every #[test] in src/
-bazel-bin/cli/rattlejson --version
+bazel build //kernel:rattlejson_kernel //:rattlejson //cli:rattlejson_cli  # compiles and proves
+bazel test //:rattlejson_test                 # every #[test] in src/
+bash cli/tests/exercise.sh bazel-bin/cli/rattlejson_cli
 ```
 
-The first build bootstraps Rattle, which takes a few hours. Later builds are
-incremental.
+The first build bootstraps Rattle, which takes a few hours on 12 or more cores with 16–32 GB of memory. Later builds are incremental. To skip the bootstrap, use the prebuilt compiler that CI does, and pass `--override_module=rattle=PATH` with its folder of sources; [setup-rattle](https://github.com/CS21B043/setup-rattle) says how.
+
+To build without proofs, add `--output_groups=code`. Rattle makes no promises about what that gives.
 
 The suites in `tests/` (conformance and properties) read files through
 Cargo's `CARGO_MANIFEST_DIR`, so they run under `cargo test` only.
-`.github/workflows/rattle.yml` makes up for part of that by running the
-Rattle-built CLI over every JSONTestSuite file.
+`cli/tests/exercise.sh` makes up for part of that: it runs every command of
+the Rattle-built CLI, and checks it on every JSONTestSuite file.
 
 If something doesn't compile, it's most likely one of the dialect
 differences listed in [CONTRIBUTING.md](../CONTRIBUTING.md#writing-code-that-rattle-accepts).
@@ -64,15 +63,23 @@ rattle_library(
 )
 ```
 
-## As a CI runner
+## Changing a kernel
 
-`.github/workflows/rattle.yml` runs the build on a self-hosted runner:
+The functions with contracts are in [`kernel/src/lib.rt`](../kernel/src/lib.rt), in plain Rattle rather than the Rust dialect, which has no contracts. The definitions that the contracts name are in `kernel/specs/`, and the proofs in `kernel/proofs/`.
 
-1. On the Linux machine above, add a runner to the repository
-   (Settings → Actions → Runners → New self-hosted runner) and give it the
-   label `rattle`.
-2. Keep the built Rattle checkout at `../rattle` relative to the runner's
-   work folder, so Bazel's cache survives between runs.
-3. Set the repository variable `RATTLE_RUNNER` to `true`. From then on every
-   push to `main` builds with Rattle; before that, the workflow only runs
-   when started by hand, so pushes don't wait for a runner that isn't there.
+```sh
+bazel run //kernel:rattlejson_kernel.dev   # prints each goal that is still open, in about a minute
+cargo run -p kernel-twin                   # rewrites src/kernel.rs, which stock Rust compiles
+```
+
+`src/kernel.rs` is the same code with the contracts taken out. A test in `kernel/twin` fails if the two differ. Only `bazel build` gives a verdict: the trial checks less.
+
+## In CI
+
+[`.github/workflows/rattle.yml`](../.github/workflows/rattle.yml) runs on every push to `main` and every pull request, on GitHub's hosted runners. It fails if any proof does. Its `rattle-proof` artifact has the proved command, the contracts and proofs, the build's log, and a manifest with the hashes of the command and the compiler. On `main`, GitHub also signs where the command came from, which you can check with
+
+```sh
+gh attestation verify rattlejson --repo Layfate/RattleJSON
+```
+
+A hosted runner is too small to bootstrap Rattle, so the workflow downloads a compiler that others built, with [setup-rattle](https://github.com/CS21B043/setup-rattle), which isn't Anthropic's. The action is pinned by its commit, and checks that the compiler's SHA-256 is `f33002fb…5747e0`. At least eight people who each bootstrapped Rattle at `3237c149` reported that hash, several of them in [anthropics/rattle#13](https://github.com/anthropics/rattle/issues/13). So you trust those reports, or bootstrap Rattle yourself and compare.

@@ -6,6 +6,24 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Verification
+
+- CI builds the library and the command with Rattle, which proves them free of undefined behaviour, and publishes the proved command with its contracts, proofs and build log.
+- Contracts, proved by Rattle, for the number grammar, UTF-8 sequences, hexadecimal escapes and surrogate pairs, in the new `kernel/`.
+- Every number that the reader accepts has passed the proved check, also one split across two reads.
+- Differential testing against serde_json, simd-json and sonic-rs, and a fuzz target for it.
+
+### Bindings
+
+- A C interface with one header, as a shared and a static library (`capi/`).
+- Packages for Python (`bindings/python/`) and Node.js (`bindings/node/`).
+
+### Project
+
+- The benchmark measures peak memory too, and compares the builds of Rattle and rustc.
+- Releases have the proved command, commands for ARM64 Linux, C libraries, Python wheels and a Node.js package. The Release workflow can be tried without publishing.
+- The Bazel target of the command is now `//cli:rattlejson_cli`, because a Rattle program can't have two crates of one name.
+
 ## [0.1.0] - 2026-12-21
 
 The first release.
