@@ -1,15 +1,17 @@
 name: Release
 
-# On a version tag: check everything again, build the `rattlejson` command for
-# x86-64 Linux (static, with musl) and the other common platforms, and publish
-# a GitHub release with checksums and the changelog's section.
+# On a version tag: checks and proves everything again, builds what the README
+# lists under Releases, and publishes it as a GitHub release with checksums and
+# the changelog's section. Started by hand, it does all of that but
+# publish, and leaves the files as the run's `release` artifact.
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   check:
@@ -19,90 +21,163 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Versions match the tag
+      - uses: Swatinem/rust-cache@v2
+      - name: The tag is the version
+        if: github.ref_type == 'tag'
         run: |
+          # tests/versions.rs checks that every other file has the same one.
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          test "v$version" = "${GITHUB_REF_NAME}" || { echo "Cargo.toml has $version"; exit 1; }
-          grep -q "CARGO_PKG_VERSION\": \"$version\"" BUILD.bazel || { echo "BUILD.bazel crate_env is stale"; exit 1; }
-          grep -q "version = \"$version\"" MODULE.bazel || { echo "MODULE.bazel version is stale"; exit 1; }
-          grep -q "^version = \"$version\"" cli/Cargo.toml || { echo "cli/Cargo.toml version is stale"; exit 1; }
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Cargo.toml has $version"; exit 1; }
           grep -q "## \[$version\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
-  binaries:
+  rattle:
+    uses: ./.github/workflows/rattle.yml
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+  native:
+    # The command, the C library and the Python wheel, built by rustc for
+    # each platform and tested there.
     needs: check
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-musl
-            file: rattlejson
-            required: true
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            file: rattlejson
-            required: true
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            file: rattlejson
-            required: false
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            file: rattlejson.exe
-            required: false
+          # The older Ubuntu, so that the libraries load with its glibc too.
+          - {os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, command: x86_64-unknown-linux-musl, required: true}
+          - {os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, command: aarch64-unknown-linux-musl}
+          - {os: macos-latest, target: aarch64-apple-darwin, command: aarch64-apple-darwin}
+          - {os: windows-latest, target: x86_64-pc-windows-msvc, command: x86_64-pc-windows-msvc}
     runs-on: ${{ matrix.os }}
-    # Linux x86-64 is the platform Rattle targets; the others are a courtesy
-    # and mustn't hold up a release.
+    # Rattle's own platform has to work. The others mustn't hold up a release,
+    # as when GitHub has no macOS runner free.
     continue-on-error: ${{ !matrix.required }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.command }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
       - name: musl tools
-        if: contains(matrix.target, 'musl')
+        if: contains(matrix.command, 'musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Build
-        run: cargo build --release -p rattlejson-cli --target ${{ matrix.target }}
-      - name: Package
-        shell: bash
         run: |
-          mkdir dist
-          cp "target/${{ matrix.target }}/release/${{ matrix.file }}" README.md LICENSE-MIT LICENSE-APACHE dist/
-          cd dist
-          tar czf "../rattlejson-${{ github.ref_name }}-${{ matrix.target }}.tar.gz" *
+          cargo build --release -p rattlejson-cli --target ${{ matrix.command }}
+          cargo build --release -p rattlejson-c
+          python -m pip wheel -q --no-deps -w dist ./bindings/python
+      - name: Test
+        run: |
+          bash cli/tests/exercise.sh target/${{ matrix.command }}/release/rattlejson
+          python -m pip install -q dist/*.whl
+          python bindings/python/tests/test_rattlejson.py
+      - name: Package
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          folder="rattlejson-$version-${{ matrix.command }}"
+          mkdir "$folder"
+          cp target/${{ matrix.command }}/release/rattlejson README.md LICENSE-MIT LICENSE-APACHE "$folder"/ 2>/dev/null ||
+            cp target/${{ matrix.command }}/release/rattlejson.exe README.md LICENSE-MIT LICENSE-APACHE "$folder"/
+          tar czf "dist/$folder.tar.gz" "$folder"
+
+          folder="rattlejson-c-$version-${{ matrix.target }}"
+          mkdir -p "$folder/include" "$folder/lib"
+          cp capi/include/rattlejson.h "$folder/include/"
+          cp capi/README.md LICENSE-MIT LICENSE-APACHE "$folder/"
+          for f in librattlejson_c.so librattlejson_c.a librattlejson_c.dylib \
+                   rattlejson_c.dll rattlejson_c.dll.lib rattlejson_c.lib; do
+            if [ -f "target/release/$f" ]; then cp "target/release/$f" "$folder/lib/"; fi
+          done
+          tar czf "dist/$folder.tar.gz" "$folder"
+          ls -l dist
       - uses: actions/upload-artifact@v7
         with:
-          name: rattlejson-${{ matrix.target }}
-          path: rattlejson-*.tar.gz
+          name: native-${{ matrix.target }}
+          path: dist
+
+  node:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Build, test and pack
+        working-directory: bindings/node
+        run: |
+          npm run -s build
+          node --test
+          npm pack
+          version=$(node -p "require('./package.json').version")
+          mv "rattlejson-$version.tgz" "rattlejson-node-$version.tgz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-node
+          path: bindings/node/rattlejson-node-*.tgz
 
   release:
-    needs: [check, binaries]
-    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    needs: [check, rattle, native, node]
+    if: >-
+      !cancelled() && needs.check.result == 'success' && needs.rattle.result == 'success'
+      && needs.node.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          pattern: native-*
           path: dist
           merge-multiple: true
-      - name: Source archive
-        run: git archive --format=tar.gz --prefix="rattlejson-${GITHUB_REF_NAME}/" -o "dist/rattlejson-${GITHUB_REF_NAME}-source.tar.gz" HEAD
-      - name: Checksums
-        run: cd dist && sha256sum * > SHA256SUMS
+      - uses: actions/download-artifact@v8
+        with:
+          name: rattle-proof
+          path: proof
+      - name: Assemble
+        run: |
+          # The job runs even if a platform is missing, but not without this one.
+          ls dist/rattlejson-c-*-x86_64-unknown-linux-gnu.tar.gz
+          for target in aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc; do
+            ls dist/rattlejson-c-*-$target.tar.gz > /dev/null 2>&1 || echo "::warning::No files for $target"
+          done
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          folder="rattlejson-$version-x86_64-linux-proved"
+          mv proof "$folder"
+          chmod +x "$folder/rattlejson"
+          cp README.md VERIFICATION.md LICENSE-MIT LICENSE-APACHE "$folder"/
+          tar czf "dist/$folder.tar.gz" "$folder"
+          git archive --format=tar.gz --prefix="rattlejson-$version/" -o "dist/rattlejson-$version-source.tar.gz" HEAD
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - name: Notes from the changelog
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           awk -v v="$version" '
             /^## / { if (found) exit; if (index($0, "[" v "]")) { found=1; next } }
             found { print }
           ' CHANGELOG.md > notes.md
           test -s notes.md || echo "See CHANGELOG.md." > notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist
       - name: Publish
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
