@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The parts of RattleJSON that have contracts, proved by `bazel build`.
+# //:rattlejson calls this crate. Cargo can't read contracts, so it builds
+# src/kernel.rs instead, which is this crate's code with the contracts taken
+# out; kernel/twin's test fails if the two differ.
+rattle_library(
+    name = "rattlejson_kernel",
+    deps = ["@rattle//library/std"],
+    visibility = ["//visibility:public"],
+)

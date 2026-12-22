@@ -655,7 +655,13 @@ impl<R: Read> Reader<R> {
                 self.take_digits(&mut text, start)?;
             }
         }
-        Ok(Number::from_valid(text))
+        // The code above finds the place of an error. The proved check
+        // decides, on this path as on the fast one, so this can't fail
+        // unless the two disagree.
+        match Number::parse(text.as_str()) {
+            Some(number) => Ok(number),
+            None => Err(Error::at(ErrorCode::InvalidNumber, start)),
+        }
     }
 
     /// A fast path for a number that lies wholly inside the buffer and is

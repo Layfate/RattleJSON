@@ -1,0 +1,31 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Grammar
+
+from RattleGenerated.Prelude use Some, inr, refl, ◌≡◌, ◌≤◌, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Text.Utf8 use IsScalar
+from Rattle.rattlejson_kernel.crate.needs use combine_surrogates-returns-goal, is_number-returns-goal
+from Rattle.rattlejson_kernel.specs use accepts, run
+from Rattle.rattlejson_kernel.types use Start
+from std.Path use sym, ◌∙◌
+
+pub ruleset default_tactic = (with_elements)
+
+-- The loop ran the state machine over the whole text, and the machine decides the grammar.
+pub is_number-returns {𝓁} : is_number-returns-goal {𝓁}
+is_number-returns known =
+    let text = known.args.text.now in
+    let is : known.accepts.result ≡ accepts (run Start text) = grind_qf in
+    let (sound, complete) = Grammar.decides text in
+    ((λ yes_is. sound (sym is ∙ yes_is)), (λ number. is ∙ complete number))
+
+-- A pair's value is from 0x1_0000 to 0x10_FFFF, so it is a character.
+pub combine_surrogates-returns {𝓁} : combine_surrogates-returns-goal {𝓁}
+combine_surrogates-returns known =
+    let code = known.value.result in
+    let above : 0xe000 ≤ code = grind_qf in
+    let below : code < 0x11_0000 = grind_qf in
+    let found : known.from_u32.result ≡ Some code =
+        (known.from_u32.ensures.value code).1 (refl, inr (above, below)) in
+    grind_qf

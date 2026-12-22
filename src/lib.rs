@@ -54,9 +54,14 @@
 #![allow(clippy::explicit_counter_loop)]
 #![allow(clippy::manual_range_contains)]
 #![allow(clippy::needless_range_loop)]
+#![allow(clippy::match_like_matches_macro)]
 
 pub mod canonical;
 mod error;
+// The proved kernels: with Rattle the crate in kernel/, and with stock Rust
+// its twin without the contracts (kernel/twin keeps them equal).
+#[cfg(not(feature = "rattle"))]
+mod kernel;
 mod number;
 mod object;
 mod options;
@@ -68,6 +73,9 @@ mod tree;
 mod unicode;
 mod value;
 mod write;
+
+#[cfg(feature = "rattle")]
+use rattlejson_kernel as kernel;
 
 pub use error::{Error, ErrorCode, Position, frame, locate};
 pub use number::Number;

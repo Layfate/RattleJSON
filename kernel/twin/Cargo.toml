@@ -1,0 +1,6 @@
+# Keeps src/kernel.rs equal to the proved kernel/src/lib.rt.
+[package]
+name = "kernel-twin"
+version = "0.0.0"
+edition = "2024"
+publish = false

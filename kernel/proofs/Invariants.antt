@@ -1,0 +1,13 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattlejson_kernel.crate.given use is_number-given
+from Rattle.rattlejson_kernel.specs use run
+from Rattle.rattlejson_kernel.types use Start
+from RattleGenerated.Prelude use ◌≡◌
+
+-- What is left to read leads to where the whole text does.
+abbrev pub is_number {𝓁} : is_number-given {𝓁, _}
+is_number = record {
+  loop-byte = λ now. run now.part now.byte-iterator ≡ run Start now.text.now;
+}

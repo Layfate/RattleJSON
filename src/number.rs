@@ -160,47 +160,7 @@ number_from_integer!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, us
 /// Whether `text` is a number in JSON's grammar:
 /// `-? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?`.
 pub(crate) fn is_valid(text: &[u8]) -> bool {
-    let n = text.len();
-    let mut i = 0;
-    if i < n && text[i] == b'-' {
-        i += 1;
-    }
-    if i >= n {
-        return false;
-    }
-    if text[i] == b'0' {
-        i += 1;
-    } else if text[i].is_ascii_digit() {
-        while i < n && text[i].is_ascii_digit() {
-            i += 1;
-        }
-    } else {
-        return false;
-    }
-    if i < n && text[i] == b'.' {
-        i += 1;
-        let start = i;
-        while i < n && text[i].is_ascii_digit() {
-            i += 1;
-        }
-        if i == start {
-            return false;
-        }
-    }
-    if i < n && (text[i] == b'e' || text[i] == b'E') {
-        i += 1;
-        if i < n && (text[i] == b'+' || text[i] == b'-') {
-            i += 1;
-        }
-        let start = i;
-        while i < n && text[i].is_ascii_digit() {
-            i += 1;
-        }
-        if i == start {
-            return false;
-        }
-    }
-    i == n
+    crate::kernel::is_number(text)
 }
 
 /// The largest exponent kept exactly. Past it, exponents saturate, which only

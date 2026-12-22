@@ -1,36 +1,66 @@
 name: Rattle
 
-# Builds the library and the CLI with the real Rattle compiler, which proves
-# them free of undefined behaviour, and runs the unit tests as Rattle builds
-# them. Bootstrapping Rattle takes hours and more memory than GitHub's hosted
-# runners have, so this runs on a self-hosted x86-64 Linux runner labelled
-# `rattle` that has Bazel and a built Rattle checkout beside this repository
-# (../rattle). See docs/RATTLE.md.
+# Builds the library, its proved kernels and the command with the Rattle
+# compiler, which checks every proof, then tests what it built and publishes
+# it with the evidence (see VERIFICATION.md).
 #
-# It runs when started by hand, or on every push once the repository
-# variable RATTLE_RUNNER is set to "true".
+# Bootstrapping the compiler takes hours, so this downloads one that others
+# have. setup-rattle checks its SHA-256, which at least eight independent
+# bootstraps of the same Rattle commit reported (anthropics/rattle#13). See
+# docs/RATTLE.md for what that leaves to trust.
 
 on:
-  workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: rattle-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  rattle:
-    if: github.event_name == 'workflow_dispatch' || vars.RATTLE_RUNNER == 'true'
-    runs-on: [self-hosted, linux, x64, rattle]
-    timeout-minutes: 180
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      # To sign where the build came from.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
+      - name: Make room for the proofs
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - uses: CS21B043/setup-rattle@243b80176b64ddf5616130a495b682075519e625
+        id: rattle
       - name: Build and prove
-        run: bazel build //:rattlejson //cli:rattlejson
-      - name: Unit tests
-        run: bazel test //:rattlejson_test --test_output=errors
-      - name: The Rattle-built CLI agrees with the conformance suite
+        shell: bash
         run: |
-          r=bazel-bin/cli/rattlejson
-          for f in tests/data/JSONTestSuite/test_parsing/y_*; do $r check "$f" > /dev/null 2>&1 || { echo "refused $f"; exit 1; }; done
-          for f in tests/data/JSONTestSuite/test_parsing/n_*; do if $r check "$f" > /dev/null 2>&1; then echo "accepted $f"; exit 1; fi; done
+          mkdir proof
+          bazel build --noshow_progress --color=no --override_module=rattle="$RATTLE_WORKSPACE" \
+            //kernel:rattlejson_kernel //:rattlejson //cli:rattlejson_cli 2>&1 | tee proof/build.log
+      - name: Unit tests, built by Rattle
+        run: >-
+          bazel test --noshow_progress --override_module=rattle="$RATTLE_WORKSPACE"
+          //:rattlejson_test --test_output=errors
+      - name: The command, built by Rattle
+        run: bash cli/tests/exercise.sh bazel-bin/cli/rattlejson_cli | tee proof/exercise.log
+        shell: bash
+      - name: Collect the evidence
+        shell: bash
+        run: bash kernel/evidence.sh proof '${{ steps.rattle.outputs.rattle }}' '${{ steps.rattle.outputs.commit }}'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rattle-proof
+          path: proof
+          if-no-files-found: error
+      - name: Sign the provenance
+        if: github.event_name != 'pull_request' && !github.event.repository.private
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: proof/rattlejson

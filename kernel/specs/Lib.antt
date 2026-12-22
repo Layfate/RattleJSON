@@ -1,0 +1,165 @@
+-- What the kernels' contracts mean. To know what is proved, read this file and the clauses in
+-- src/lib.rt: AnTT checks the proofs.
+
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, ltb, true, ℕ, ◌&&◌, ◌*◌, ◌++◌, ◌+◌,
+    ◌-◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.rattlejson_kernel.types use
+    Exponent, Fraction, Minus, Part, Point, Power, Sign, Start, Whole, Wrong, Zero
+from native.List use get_or
+
+abbrev pub is_within : (low high : ℕ) → ℕ → Bool
+is_within low high byte = leb low byte && leb byte high
+
+-- ---- Numbers: RFC 8259, section 6, line by line. A text is the list of its bytes.
+
+-- DIGIT = %x30-39
+abbrev pub IsDigit : ℕ → Type 0
+IsDigit d = (b'0' ≤ d) × (d ≤ b'9')
+
+-- *DIGIT
+abbrev pub AllDigits : List ℕ → Type 0
+AllDigits [] = Unit {0}
+AllDigits (d ∷ rest) = IsDigit d × AllDigits rest
+
+-- 1*DIGIT
+abbrev pub Digits : List ℕ → Type 0
+Digits text = (d : ℕ) × (rest : List ℕ) × IsDigit d × AllDigits rest × (text ≡ d ∷ rest)
+
+-- [ minus ]
+abbrev pub IsMinus : List ℕ → Type 0
+IsMinus text = (text ≡ []) ⊎ (text ≡ [ b'-' ])
+
+-- int = zero / ( digit1-9 *DIGIT )
+abbrev pub IsInt : List ℕ → Type 0
+IsInt text =
+    (text ≡ [ b'0' ])
+    ⊎ ((d : ℕ) × (rest : List ℕ) × (b'1' ≤ d) × (d ≤ b'9') × AllDigits rest × (text ≡ d ∷ rest))
+
+-- [ frac ], where frac = decimal-point 1*DIGIT
+abbrev pub IsFrac : List ℕ → Type 0
+IsFrac text = (text ≡ []) ⊎ ((digits : List ℕ) × Digits digits × (text ≡ b'.' ∷ digits))
+
+-- e = %x65 / %x45
+abbrev pub IsE : ℕ → Type 0
+IsE e = (e ≡ b'e') ⊎ (e ≡ b'E')
+
+-- [ minus / plus ]
+abbrev pub IsSign : List ℕ → Type 0
+IsSign text = (text ≡ []) ⊎ ((text ≡ [ b'+' ]) ⊎ (text ≡ [ b'-' ]))
+
+-- [ exp ], where exp = e [ minus / plus ] 1*DIGIT
+abbrev pub IsExp : List ℕ → Type 0
+IsExp text =
+    (text ≡ [])
+    ⊎ ((e : ℕ) × (sign : List ℕ) × (digits : List ℕ)
+      × IsE e × IsSign sign × Digits digits × (text ≡ e ∷ (sign ++ digits)))
+
+-- number = [ minus ] int [ frac ] [ exp ]
+abbrev pub IsNumber : List ℕ → Type 0
+IsNumber text =
+    (minus : List ℕ) × (int : List ℕ) × (frac : List ℕ) × (exp : List ℕ)
+    × IsMinus minus × IsInt int × IsFrac frac × IsExp exp
+    × (text ≡ minus ++ (int ++ (frac ++ exp)))
+
+-- The state machine that decides it. proofs/Grammar.antt shows that it does.
+abbrev pub is_digit : ℕ → Bool
+is_digit = is_within b'0' b'9'
+
+abbrev pub is_e : ℕ → Bool
+is_e byte = eqb byte b'e' || eqb byte b'E'
+
+abbrev pub is_sign : ℕ → Bool
+is_sign byte = eqb byte b'+' || eqb byte b'-'
+
+abbrev pub whole_part : ℕ → Part
+whole_part byte = cond (eqb byte b'0') Zero (cond (is_digit byte) Whole Wrong)
+
+abbrev pub exponent_part : ℕ → Part
+exponent_part byte = cond (is_e byte) Exponent Wrong
+
+abbrev pub after_whole : ℕ → Part
+after_whole byte = cond (eqb byte b'.') Point (exponent_part byte)
+
+abbrev pub step : Part → ℕ → Part
+step Start byte = cond (eqb byte b'-') Minus (whole_part byte)
+step Minus byte = whole_part byte
+step Zero byte = after_whole byte
+step Whole byte = cond (is_digit byte) Whole (after_whole byte)
+step Point byte = cond (is_digit byte) Fraction Wrong
+step Fraction byte = cond (is_digit byte) Fraction (exponent_part byte)
+step Exponent byte = cond (is_sign byte) Sign (cond (is_digit byte) Power Wrong)
+step Sign byte = cond (is_digit byte) Power Wrong
+step Power byte = cond (is_digit byte) Power Wrong
+step Wrong byte = Wrong
+
+abbrev pub accepts : Part → Bool
+accepts Zero = true
+accepts Whole = true
+accepts Fraction = true
+accepts Power = true
+accepts _ = false
+
+abbrev pub run : Part → List ℕ → Part
+run part [] = part
+run part (byte ∷ rest) = run (step part byte) rest
+
+-- ---- UTF-8: the Unicode Standard, section 3.9, table 3-7
+
+-- FF is in no row of the table, so a row that holds has all its bytes.
+abbrev pub byte_at : List ℕ → ℕ → ℕ
+byte_at bytes index = get_or bytes index 0xFF
+
+abbrev pub In : (low high byte : ℕ) → Type 0
+In low high byte = (low ≤ byte) × (byte ≤ high)
+
+-- The first n bytes are a well-formed sequence: one ⊎ for each row of the table.
+abbrev pub WellFormed : (bytes : List ℕ) (n : ℕ) → Type 0
+WellFormed bytes n =
+    let a = byte_at bytes 0 in
+    let b = byte_at bytes 1 in
+    let c = byte_at bytes 2 in
+    let d = byte_at bytes 3 in
+    ((n ≡ 1) × In 0x00 0x7F a)
+    ⊎ (((n ≡ 2) × In 0xC2 0xDF a × In 0x80 0xBF b)
+    ⊎ (((n ≡ 3) × (a ≡ 0xE0) × In 0xA0 0xBF b × In 0x80 0xBF c)
+    ⊎ (((n ≡ 3) × In 0xE1 0xEC a × In 0x80 0xBF b × In 0x80 0xBF c)
+    ⊎ (((n ≡ 3) × (a ≡ 0xED) × In 0x80 0x9F b × In 0x80 0xBF c)
+    ⊎ (((n ≡ 3) × In 0xEE 0xEF a × In 0x80 0xBF b × In 0x80 0xBF c)
+    ⊎ (((n ≡ 4) × (a ≡ 0xF0) × In 0x90 0xBF b × In 0x80 0xBF c × In 0x80 0xBF d)
+    ⊎ (((n ≡ 4) × In 0xF1 0xF3 a × In 0x80 0xBF b × In 0x80 0xBF c × In 0x80 0xBF d)
+    ⊎ ((n ≡ 4) × (a ≡ 0xF4) × In 0x80 0x8F b × In 0x80 0xBF c × In 0x80 0xBF d))))))))
+
+abbrev pub sequence_length : ℕ → Option ℕ
+sequence_length lead =
+    cond (ltb lead 0x80) (Some 1) (cond (ltb lead 0xC2) None (cond (ltb lead 0xE0) (Some 2) (
+      cond (ltb lead 0xF0) (Some 3) (cond (ltb lead 0xF5) (Some 4) None))))
+
+abbrev pub may_follow : (lead second : ℕ) → Bool
+may_follow lead second =
+    cond (eqb lead 0xE0) (is_within 0xA0 0xBF second) (
+      cond (eqb lead 0xED) (is_within 0x80 0x9F second) (
+        cond (eqb lead 0xF0) (is_within 0x90 0xBF second) (
+          cond (eqb lead 0xF4) (is_within 0x80 0x8F second) (is_within 0x80 0xBF second))))
+
+-- ---- Escapes: RFC 8259, section 7
+
+abbrev pub hex_value : ℕ → Option ℕ
+hex_value byte =
+    cond (is_within b'0' b'9' byte) (Some (byte - b'0')) (
+      cond (is_within b'a' b'f' byte) (Some (byte - b'a' + 10)) (
+        cond (is_within b'A' b'F' byte) (Some (byte - b'A' + 10)) None))
+
+abbrev pub hex4_of : (a b c d : Option ℕ) → Option ℕ
+hex4_of (Some a) (Some b) (Some c) (Some d) = Some (a * 0x1000 + b * 0x100 + c * 0x10 + d)
+hex4_of _ _ _ _ = None
+
+abbrev pub hex4 : List ℕ → Option ℕ
+hex4 digits =
+    hex4_of (hex_value (byte_at digits 0)) (hex_value (byte_at digits 1))
+      (hex_value (byte_at digits 2)) (hex_value (byte_at digits 3))
+
+abbrev pub combined : (high low : ℕ) → ℕ
+combined high low =
+    cond (is_within 0xD800 0xDBFF high && is_within 0xDC00 0xDFFF low)
+      (0x1_0000 + (high - 0xD800) * 0x400 + (low - 0xDC00)) 0xFFFD

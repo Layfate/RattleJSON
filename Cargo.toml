@@ -13,10 +13,10 @@ repository = "https://github.com/Layfate/RattleJSON"
 readme = "README.md"
 keywords = ["json", "rattle", "parser", "json-patch", "canonical-json"]
 categories = ["parser-implementations", "encoding"]
-exclude = ["/tests/data", "/fuzz", "/bench", "/examples", "/verification"]
+exclude = ["/tests/data", "/tests/versions.rs", "/fuzz", "/bench", "/bindings", "/examples", "/kernel"]
 
 [workspace]
-members = ["cli", "bench"]
+members = ["cli", "bench", "kernel/twin"]
 # cargo-fuzz targets build on nightly in their own workspace, and the Supabase
 # example fetches supabase-rattle from GitHub, so neither is a member.
 exclude = ["fuzz", "examples/supabase"]

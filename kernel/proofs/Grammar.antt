@@ -1,0 +1,281 @@
+-- The state machine of specs/Lib.antt accepts exactly the numbers of RFC 8259's grammar.
+
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, false, inl, inr, leb, refl, true, ℕ, ◌++◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.rattlejson_kernel.specs use
+    AllDigits, Digits, IsDigit, IsE, IsExp, IsFrac, IsInt, IsMinus, IsNumber, IsSign, accepts,
+    after_whole, is_digit, is_e, is_sign, run, step, whole_part
+from Rattle.rattlejson_kernel.types use
+    Exponent, Fraction, Minus, Part, Point, Power, Sign, Start, Whole, Wrong, Zero
+from std.Path use ap, subst, sym, ◌∙◌
+
+split : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+split true = inl refl
+split false = inr refl
+
+abbrev Runs : Part → List ℕ → Type 0
+Runs part text = accepts (run part text) ≡ true
+
+moved : (from_part to_part : Part) (rest : List ℕ) → from_part ≡ to_part → Runs from_part rest → Runs to_part rest
+moved _ _ rest is runs = subst (λ part. accepts (run part rest) ≡ true) is runs
+
+-- ---- What a text must look like for a run from each state to be accepted
+
+wrong : (rest : List ℕ) → Runs Wrong rest → ⊥
+wrong [] runs = grind_qf
+wrong (_ ∷ rest) runs = wrong rest runs
+
+digit_of : (b : ℕ) → is_digit b ≡ true → IsDigit b
+digit_of b holds = grind_qf
+
+from_power : (text : List ℕ) → Runs Power text → AllDigits text
+from_power [] runs = tt
+from_power (b ∷ rest) runs = elim (split (is_digit b)) [
+  | inl holds ↦ (digit_of b holds, from_power rest (moved (step Power b) Power rest grind_qf runs))
+  | inr fails ↦ absurd (wrong rest (moved (step Power b) Wrong rest grind_qf runs))
+]
+
+from_sign : (text : List ℕ) → Runs Sign text → Digits text
+from_sign [] runs = absurd grind_qf
+from_sign (b ∷ rest) runs = elim (split (is_digit b)) [
+  | inl holds ↦ (b, rest, digit_of b holds, from_power rest (moved (step Sign b) Power rest grind_qf runs), refl)
+  | inr fails ↦ absurd (wrong rest (moved (step Sign b) Wrong rest grind_qf runs))
+]
+
+abbrev Signed : List ℕ → Type 0
+Signed text = (sign : List ℕ) × (digits : List ℕ) × IsSign sign × Digits digits × (text ≡ sign ++ digits)
+
+sign_of : (b : ℕ) → is_sign b ≡ true → IsSign [ b ]
+sign_of b holds =
+    let which : (b ≡ b'+') ⊎ (b ≡ b'-') = grind_qf in
+    elim which [ inl is ↦ inr (inl (ap (λ c. [ c ]) is)) | inr is ↦ inr (inr (ap (λ c. [ c ]) is)) ]
+
+from_exponent : (text : List ℕ) → Runs Exponent text → Signed text
+from_exponent [] runs = absurd grind_qf
+from_exponent (b ∷ rest) runs = elim (split (is_sign b)) [
+  | inl holds ↦
+      ([ b ], rest, sign_of b holds, from_sign rest (moved (step Exponent b) Sign rest grind_qf runs), refl)
+  | inr fails ↦ elim (split (is_digit b)) [
+    | inl digit ↦
+        ([], b ∷ rest, inl refl,
+          (b, rest, digit_of b digit, from_power rest (moved (step Exponent b) Power rest grind_qf runs), refl), refl)
+    | inr other ↦ absurd (wrong rest (moved (step Exponent b) Wrong rest grind_qf runs))
+  ]
+]
+
+e_of : (b : ℕ) → is_e b ≡ true → IsE b
+e_of b holds = grind_qf
+
+exp_of : (b : ℕ) (rest : List ℕ) → is_e b ≡ true → Runs Exponent rest → IsExp (b ∷ rest)
+exp_of b rest holds runs =
+    let (sign, digits, is_sign, are_digits, is) = from_exponent rest runs in
+    inr (b, sign, digits, e_of b holds, is_sign, are_digits, ap (λ t. b ∷ t) is)
+
+abbrev Tail : (Front : List ℕ → Type 0) → List ℕ → Type 0
+Tail Front text = (front : List ℕ) × (exp : List ℕ) × Front front × IsExp exp × (text ≡ front ++ exp)
+
+from_fraction : (text : List ℕ) → Runs Fraction text → Tail AllDigits text
+from_fraction [] runs = ([], [], tt, inl refl, refl)
+from_fraction (b ∷ rest) runs = elim (split (is_digit b)) [
+  | inl holds ↦
+      let (digits, exp, all, is_exp, is) = from_fraction rest (moved (step Fraction b) Fraction rest grind_qf runs) in
+      (b ∷ digits, exp, (digit_of b holds, all), is_exp, ap (λ t. b ∷ t) is)
+  | inr fails ↦ elim (split (is_e b)) [
+    | inl e ↦ ([], b ∷ rest, tt, exp_of b rest e (moved (step Fraction b) Exponent rest grind_qf runs), refl)
+    | inr other ↦ absurd (wrong rest (moved (step Fraction b) Wrong rest grind_qf runs))
+  ]
+]
+
+from_point : (text : List ℕ) → Runs Point text → Tail Digits text
+from_point [] runs = absurd grind_qf
+from_point (b ∷ rest) runs = elim (split (is_digit b)) [
+  | inl holds ↦
+      let (digits, exp, all, is_exp, is) = from_fraction rest (moved (step Point b) Fraction rest grind_qf runs) in
+      (b ∷ digits, exp, (b, digits, digit_of b holds, all, refl), is_exp, ap (λ t. b ∷ t) is)
+  | inr fails ↦ absurd (wrong rest (moved (step Point b) Wrong rest grind_qf runs))
+]
+
+from_after_whole : (b : ℕ) (rest : List ℕ) → Runs (after_whole b) rest → Tail IsFrac (b ∷ rest)
+from_after_whole b rest runs = elim (split (eqb b b'.')) [
+  | inl holds ↦
+      let (digits, exp, are_digits, is_exp, is) = from_point rest (moved (after_whole b) Point rest grind_qf runs) in
+      let is_point : b ≡ b'.' = grind_qf in
+      (b ∷ digits, exp, inr (digits, are_digits, ap (λ c. c ∷ digits) is_point), is_exp, ap (λ t. b ∷ t) is)
+  | inr fails ↦ elim (split (is_e b)) [
+    | inl e ↦ ([], b ∷ rest, inl refl, exp_of b rest e (moved (after_whole b) Exponent rest grind_qf runs), refl)
+    | inr other ↦ absurd (wrong rest (moved (after_whole b) Wrong rest grind_qf runs))
+  ]
+]
+
+from_zero : (text : List ℕ) → Runs Zero text → Tail IsFrac text
+from_zero [] runs = ([], [], inl refl, inl refl, refl)
+from_zero (b ∷ rest) runs = from_after_whole b rest runs
+
+abbrev Rest : (Front : List ℕ → Type 0) → List ℕ → Type 0
+Rest Front text =
+    (front : List ℕ) × (frac : List ℕ) × (exp : List ℕ)
+    × Front front × IsFrac frac × IsExp exp × (text ≡ front ++ (frac ++ exp))
+
+from_whole : (text : List ℕ) → Runs Whole text → Rest AllDigits text
+from_whole [] runs = ([], [], [], tt, inl refl, inl refl, refl)
+from_whole (b ∷ rest) runs = elim (split (is_digit b)) [
+  | inl holds ↦
+      let (digits, frac, exp, all, is_frac, is_exp, is) =
+          from_whole rest (moved (step Whole b) Whole rest grind_qf runs) in
+      (b ∷ digits, frac, exp, (digit_of b holds, all), is_frac, is_exp, ap (λ t. b ∷ t) is)
+  | inr fails ↦
+      let (frac, exp, is_frac, is_exp, is) =
+          from_after_whole b rest (moved (step Whole b) (after_whole b) rest grind_qf runs) in
+      ([], frac, exp, tt, is_frac, is_exp, is)
+]
+
+from_whole_part : (b : ℕ) (rest : List ℕ) → Runs (whole_part b) rest → Rest IsInt (b ∷ rest)
+from_whole_part b rest runs = elim (split (eqb b b'0')) [
+  | inl holds ↦
+      let (frac, exp, is_frac, is_exp, is) = from_zero rest (moved (whole_part b) Zero rest grind_qf runs) in
+      let is_zero : b ≡ b'0' = grind_qf in
+      ([ b ], frac, exp, inl (ap (λ c. [ c ]) is_zero), is_frac, is_exp, ap (λ t. b ∷ t) is)
+  | inr fails ↦ elim (split (is_digit b)) [
+    | inl digit ↦
+        let (digits, frac, exp, all, is_frac, is_exp, is) =
+            from_whole rest (moved (whole_part b) Whole rest grind_qf runs) in
+        let above : b'1' ≤ b = grind_qf in
+        let below : b ≤ b'9' = grind_qf in
+        (b ∷ digits, frac, exp, inr (b, digits, above, below, all, refl), is_frac, is_exp, ap (λ t. b ∷ t) is)
+    | inr other ↦ absurd (wrong rest (moved (whole_part b) Wrong rest grind_qf runs))
+  ]
+]
+
+from_minus : (text : List ℕ) → Runs Minus text → Rest IsInt text
+from_minus [] runs = absurd grind_qf
+from_minus (b ∷ rest) runs = from_whole_part b rest runs
+
+sound : (text : List ℕ) → Runs Start text → IsNumber text
+sound [] runs = absurd grind_qf
+sound (b ∷ rest) runs = elim (split (eqb b b'-')) [
+  | inl holds ↦
+      let (int, frac, exp, is_int, is_frac, is_exp, is) =
+          from_minus rest (moved (step Start b) Minus rest grind_qf runs) in
+      let is_minus : b ≡ b'-' = grind_qf in
+      ([ b ], int, frac, exp, inr (ap (λ c. [ c ]) is_minus), is_int, is_frac, is_exp, ap (λ t. b ∷ t) is)
+  | inr fails ↦
+      let (int, frac, exp, is_int, is_frac, is_exp, is) =
+          from_whole_part b rest (moved (step Start b) (whole_part b) rest grind_qf runs) in
+      ([], int, frac, exp, inl refl, is_int, is_frac, is_exp, is)
+]
+
+-- ---- The other way: a run over each part of a number ends where it should
+
+run_append : (part : Part) (xs ys : List ℕ) → run part (xs ++ ys) ≡ run (run part xs) ys
+run_append _ [] _ = refl
+run_append part (x ∷ xs) ys = run_append (step part x) xs ys
+
+-- Digits lead into the state `loop`, which they don't leave.
+stays : (loop : Part) → ((d : ℕ) → IsDigit d → step loop d ≡ loop)
+    → (digits : List ℕ) → AllDigits digits → run loop digits ≡ loop
+stays _ _ [] _ = refl
+stays loop same (d ∷ rest) (digit, all) = ap (λ part. run part rest) (same d digit) ∙ stays loop same rest all
+
+enters : (first loop : Part) → ((d : ℕ) → IsDigit d → step first d ≡ loop)
+    → ((d : ℕ) → IsDigit d → step loop d ≡ loop)
+    → (digits : List ℕ) → Digits digits → run first digits ≡ loop
+enters first loop into same digits (d, rest, digit, all, is) =
+    ap (run first) is ∙ (ap (λ part. run part rest) (into d digit) ∙ stays loop same rest all)
+
+power_power : (d : ℕ) → IsDigit d → step Power d ≡ Power
+power_power d digit = grind_qf
+
+sign_power : (d : ℕ) → IsDigit d → step Sign d ≡ Power
+sign_power d digit = grind_qf
+
+exponent_power : (d : ℕ) → IsDigit d → step Exponent d ≡ Power
+exponent_power d digit = grind_qf
+
+fraction_fraction : (d : ℕ) → IsDigit d → step Fraction d ≡ Fraction
+fraction_fraction d digit = grind_qf
+
+point_fraction : (d : ℕ) → IsDigit d → step Point d ≡ Fraction
+point_fraction d digit = grind_qf
+
+whole_whole : (d : ℕ) → IsDigit d → step Whole d ≡ Whole
+whole_whole d digit = grind_qf
+
+signed : (sign digits : List ℕ) → IsSign sign → Digits digits → Runs Exponent (sign ++ digits)
+signed sign digits which are_digits = elim which [
+  | inl is ↦
+      ap (λ s. accepts (run Exponent (s ++ digits))) is
+      ∙ ap accepts (enters Exponent Power exponent_power power_power digits are_digits)
+  | inr (inl is) ↦
+      ap (λ s. accepts (run Exponent (s ++ digits))) is
+      ∙ ap accepts (enters Sign Power sign_power power_power digits are_digits)
+  | inr (inr is) ↦
+      ap (λ s. accepts (run Exponent (s ++ digits))) is
+      ∙ ap accepts (enters Sign Power sign_power power_power digits are_digits)
+]
+
+exp_runs : (part : Part) → accepts part ≡ true → ((e : ℕ) → IsE e → step part e ≡ Exponent)
+    → (exp : List ℕ) → IsExp exp → Runs part exp
+exp_runs part ends takes exp which = elim which [
+  | inl is ↦ ap (λ t. accepts (run part t)) is ∙ ends
+  | inr (e, sign, digits, is_e, is_sign, are_digits, is) ↦
+      ap (λ t. accepts (run part t)) is
+      ∙ (ap (λ at. accepts (run at (sign ++ digits))) (takes e is_e) ∙ signed sign digits is_sign are_digits)
+]
+
+fraction_e : (e : ℕ) → IsE e → step Fraction e ≡ Exponent
+fraction_e e is = grind_qf
+
+frac_runs : (part : Part) → accepts part ≡ true → ((e : ℕ) → IsE e → step part e ≡ Exponent)
+    → step part b'.' ≡ Point
+    → (frac exp : List ℕ) → IsFrac frac → IsExp exp → Runs part (frac ++ exp)
+frac_runs part ends takes point frac exp which is_exp = elim which [
+  | inl is ↦ ap (λ t. accepts (run part (t ++ exp))) is ∙ exp_runs part ends takes exp is_exp
+  | inr (digits, are_digits, is) ↦
+      ap (λ t. accepts (run part (t ++ exp))) is
+      ∙ (ap (λ at. accepts (run at (digits ++ exp))) point
+      ∙ (ap accepts (run_append Point digits exp)
+      ∙ (ap (λ at. accepts (run at exp)) (enters Point Fraction point_fraction fraction_fraction digits are_digits)
+      ∙ exp_runs Fraction refl fraction_e exp is_exp)))
+]
+
+zero_e : (e : ℕ) → IsE e → step Zero e ≡ Exponent
+zero_e e is = grind_qf
+
+whole_e : (e : ℕ) → IsE e → step Whole e ≡ Exponent
+whole_e e is = grind_qf
+
+int_runs : (part : Part) → step part b'0' ≡ Zero
+    → ((d : ℕ) → b'1' ≤ d → d ≤ b'9' → step part d ≡ Whole)
+    → (int frac exp : List ℕ) → IsInt int → IsFrac frac → IsExp exp → Runs part (int ++ (frac ++ exp))
+int_runs part zero_digit digit int frac exp which is_frac is_exp = elim which [
+  | inl is ↦
+      ap (λ t. accepts (run part (t ++ (frac ++ exp)))) is
+      ∙ (ap (λ at. accepts (run at (frac ++ exp))) zero_digit
+      ∙ frac_runs Zero refl zero_e refl frac exp is_frac is_exp)
+  | inr (d, rest, above, below, all, is) ↦
+      ap (λ t. accepts (run part (t ++ (frac ++ exp)))) is
+      ∙ (ap (λ at. accepts (run at (rest ++ (frac ++ exp)))) (digit d above below)
+      ∙ (ap accepts (run_append Whole rest (frac ++ exp))
+      ∙ (ap (λ at. accepts (run at (frac ++ exp))) (stays Whole whole_whole rest all)
+      ∙ frac_runs Whole refl whole_e refl frac exp is_frac is_exp)))
+]
+
+start_digit : (d : ℕ) → b'1' ≤ d → d ≤ b'9' → step Start d ≡ Whole
+start_digit d above below = grind_qf
+
+minus_digit : (d : ℕ) → b'1' ≤ d → d ≤ b'9' → step Minus d ≡ Whole
+minus_digit d above below = grind_qf
+
+complete : (text : List ℕ) → IsNumber text → Runs Start text
+complete text (minus, int, frac, exp, is_minus, is_int, is_frac, is_exp, is) =
+    ap (λ t. accepts (run Start t)) is ∙ elim is_minus [
+      | inl none ↦
+          ap (λ m. accepts (run Start (m ++ (int ++ (frac ++ exp))))) none
+          ∙ int_runs Start refl start_digit int frac exp is_int is_frac is_exp
+      | inr one ↦
+          ap (λ m. accepts (run Start (m ++ (int ++ (frac ++ exp))))) one
+          ∙ int_runs Minus refl minus_digit int frac exp is_int is_frac is_exp
+    ]
+
+pub decides : (text : List ℕ) → accepts (run Start text) ≡ true ↔ IsNumber text
+decides text = (sound text, complete text)

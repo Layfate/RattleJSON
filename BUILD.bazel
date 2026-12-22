@@ -5,7 +5,10 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 # undefined behaviour (see VERIFICATION.md).
 rattle_library(
     name = "rattlejson",
-    deps = ["@rattle//library/std"],
+    deps = [
+        "//kernel:rattlejson_kernel",
+        "@rattle//library/std",
+    ],
     crate_features = ["rattle"],
     # env!("CARGO_PKG_VERSION") in src/lib.rs: Rattle's env! reads only
     # crate_env. Keep it equal to Cargo.toml's version; the release workflow

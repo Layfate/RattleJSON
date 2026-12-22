@@ -1,10 +1,13 @@
 load("@rattle//bazel:rules.bzl", "rattle_binary")
 
-# The `rattlejson` command, as an x86-64 Linux executable built by Rattle.
+# The `rattlejson` command, as an x86-64 Linux executable built by Rattle. A
+# program can't hold two crates of one name, so the target isn't `rattlejson`.
 rattle_binary(
-    name = "rattlejson",
+    name = "rattlejson_cli",
     deps = [
         "//:rattlejson",
         "@rattle//library/std",
     ],
+    # Every optimization, as for a release.
+    o3 = True,
 )
