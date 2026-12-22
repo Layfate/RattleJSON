@@ -1,0 +1,17 @@
+# Compares RattleJSON with other parsers on the same inputs.
+#   cargo run --release -p rattlejson-differential
+[package]
+name = "rattlejson-differential"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "differential"
+path = "src/lib.rs"
+
+[dependencies]
+rattlejson = { path = ".." }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+simd-json = "0.19"
+sonic-rs = "0.5"
