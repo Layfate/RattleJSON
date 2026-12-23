@@ -87,14 +87,14 @@ jobs:
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           folder="rattlejson-$version-${{ matrix.command }}"
           mkdir "$folder"
-          cp target/${{ matrix.command }}/release/rattlejson README.md LICENSE-MIT LICENSE-APACHE "$folder"/ 2>/dev/null ||
-            cp target/${{ matrix.command }}/release/rattlejson.exe README.md LICENSE-MIT LICENSE-APACHE "$folder"/
+          cp target/${{ matrix.command }}/release/rattlejson README.md LICENSE-APACHE "$folder"/ 2>/dev/null ||
+            cp target/${{ matrix.command }}/release/rattlejson.exe README.md LICENSE-APACHE "$folder"/
           tar czf "dist/$folder.tar.gz" "$folder"
 
           folder="rattlejson-c-$version-${{ matrix.target }}"
           mkdir -p "$folder/include" "$folder/lib"
           cp capi/include/rattlejson.h "$folder/include/"
-          cp capi/README.md LICENSE-MIT LICENSE-APACHE "$folder/"
+          cp capi/README.md LICENSE-APACHE "$folder/"
           for f in librattlejson_c.so librattlejson_c.a librattlejson_c.dylib \
                    rattlejson_c.dll rattlejson_c.dll.lib rattlejson_c.lib; do
             if [ -f "target/release/$f" ]; then cp "target/release/$f" "$folder/lib/"; fi
@@ -160,7 +160,7 @@ jobs:
           folder="rattlejson-$version-x86_64-linux-proved"
           mv proof "$folder"
           chmod +x "$folder/rattlejson"
-          cp README.md VERIFICATION.md LICENSE-MIT LICENSE-APACHE "$folder"/
+          cp README.md VERIFICATION.md LICENSE-APACHE "$folder"/
           tar czf "dist/$folder.tar.gz" "$folder"
           git archive --format=tar.gz --prefix="rattlejson-$version/" -o "dist/rattlejson-$version-source.tar.gz" HEAD
           cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS

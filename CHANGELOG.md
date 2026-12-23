@@ -20,6 +20,7 @@ All notable changes are listed here. The format follows
 
 ### Project
 
+- RattleJSON is now licensed under Apache 2.0 only. It was MIT or Apache 2.0.
 - The benchmark measures peak memory too, and compares the builds of Rattle and rustc.
 - Releases have the proved command, commands for ARM64 Linux, C libraries, Python wheels and a Node.js package. The Release workflow can be tried without publishing.
 - The Bazel target of the command is now `//cli:rattlejson_cli`, because a Rattle program can't have two crates of one name.
