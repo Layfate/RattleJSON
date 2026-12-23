@@ -10,12 +10,12 @@ permissions:
 
 jobs:
   check:
-    # Stock Rust on every platform. Rattle runs only on x86-64 Linux, and has
-    # a workflow of its own (rattle.yml).
+    # Stock Rust on Linux and Windows; macos.yml has the same steps for macOS.
+    # Rattle runs only on x86-64 Linux, and has a workflow of its own (rattle.yml).
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -88,7 +88,7 @@ jobs:
 
   bindings:
     # The C interface, and the Python and Node.js packages over it, each
-    # tested as its users get it.
+    # tested as its users get it. macos.yml has the same steps for macOS.
     strategy:
       fail-fast: false
       matrix:
@@ -96,7 +96,6 @@ jobs:
           - {os: ubuntu-24.04, python: "3.9", node: "20"}
           - {os: ubuntu-latest, python: "3.14", node: "24"}
           - {os: windows-latest, python: "3.13", node: "24"}
-          - {os: macos-latest, python: "3.13", node: "24"}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -123,9 +122,6 @@ jobs:
               # The static library, with checks for leaks and bad memory use.
               cc $flags -g -fsanitize=address,undefined capi/tests/test.c target/release/librattlejson_c.a \
                 -lpthread -ldl -lm -o ctest
-              ./ctest ;;
-            macOS)
-              cc $flags capi/tests/test.c target/release/librattlejson_c.a -o ctest
               ./ctest ;;
           esac
       - name: Python, from its wheel

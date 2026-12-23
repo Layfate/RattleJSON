@@ -1,0 +1,85 @@
+name: macOS
+
+# The check and bindings jobs of ci.yml, on macOS. They are apart because
+# GitHub often has no Mac free, and gives up on a job that waits too long:
+# that shouldn't fail CI. Keep the steps the same as in ci.yml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Unit, conformance and property tests
+        run: cargo test --workspace
+      - name: Property tests, optimized
+        run: cargo test --release --test properties
+      - name: Docs
+        run: cargo doc --no-deps -p rattlejson
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: The library has no dependencies
+        shell: bash
+        run: |
+          deps=$(cargo tree -p rattlejson --edges normal --depth 1 --prefix none | tail -n +2)
+          test -z "$deps" || { echo "rattlejson must not depend on anything, but has: $deps"; exit 1; }
+      - name: The library has no unsafe code
+        shell: bash
+        run: "! grep -rn 'unsafe' src --include=*.rs | grep -v 'forbid(unsafe_code)'"
+
+  bindings:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: cargo build --release -p rattlejson-c
+      - name: C
+        shell: bash
+        run: |
+          flags="-std=c11 -Wall -Wextra -Werror -Icapi/include"
+          cc $flags capi/tests/test.c target/release/librattlejson_c.a -o ctest
+          ./ctest
+      - name: Python, from its wheel
+        shell: bash
+        run: |
+          python -m pip wheel -q --no-deps -w wheels ./bindings/python
+          ls wheels
+          python -m pip install -q wheels/*.whl
+          python bindings/python/tests/test_rattlejson.py
+      - name: Node.js, from its package
+        shell: bash
+        run: |
+          cd bindings/node
+          npm run -s build
+          node --test
+          npm pack --silent
+          mkdir "$RUNNER_TEMP/app"
+          cp rattlejson-*.tgz "$RUNNER_TEMP/app/rattlejson.tgz"
+          cd "$RUNNER_TEMP/app"
+          npm init -y > /dev/null
+          npm install --silent ./rattlejson.tgz
+          node --input-type=module -e "import { parse } from 'rattlejson'; if (parse('[1]')[0] !== 1) process.exit(1)"
