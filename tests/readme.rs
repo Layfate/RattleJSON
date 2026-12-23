@@ -1,4 +1,4 @@
-//! The README's examples, so that what it promises stays true.
+//! The examples in the README and docs/GUIDE.md, so that what they promise stays true.
 
 use rattlejson::patch::{Patch, diff};
 use rattlejson::repair::repair;
