@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Make room for the proofs
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-      - uses: CS21B043/setup-rattle@243b80176b64ddf5616130a495b682075519e625
+      - uses: CS21B043/setup-rattle@2b48ef11c4cef411426d24453b566e986645c6e1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build
